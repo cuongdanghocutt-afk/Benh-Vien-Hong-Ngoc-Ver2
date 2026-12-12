@@ -90,8 +90,8 @@ WHERE bn.ma_benh_nhan = 'TEST-BN01'
   AND kp.ma_khoa = 'TEST-KP';
 
 INSERT INTO thuoc (ma_thuoc, ten_thuoc, don_vi_tinh, gia_ban) VALUES
-    ('TEST-A', 'Thuốc thử A', 'viên', 1000),
-    ('TEST-B', 'Thuốc thử B', 'viên', 2000);
+    ('TEST-A', 'Paracetamol thử A', 'viên', 1000),
+    ('TEST-B', 'Amoxicillin thử B', 'viên', 2000);
 
 -- A: lô còn hạn tồn 10 + lô HẾT HẠN tồn 100 (không được tính); B: tồn 20
 INSERT INTO lo_thuoc (thuoc_id, so_lo, ngay_san_xuat, han_su_dung, so_luong_ton)
@@ -158,7 +158,7 @@ BEGIN
     v_msg := pg_temp.mong_loi_ke(
                  pg_temp.ca_id('TEST-CK02'), pg_temp.bs_id('TEST-NV01'),
                  jsonb_build_array(pg_temp.dong_thuoc(v_a, 9)),
-                 'BR03:%Thuốc thử A%chỉ còn 8 đơn vị%không đủ kê 9');
+                 'BR03:%Paracetamol thử A%chỉ còn 8 đơn vị%không đủ kê 9');
     RAISE NOTICE 'PASS [2] kê vượt tồn bị chặn: %', v_msg;
 
     SELECT COUNT(*) INTO v_n FROM don_thuoc WHERE ca_kham_id = pg_temp.ca_id('TEST-CK02');
@@ -348,7 +348,7 @@ ROLLBACK;
 -- WHERE bn.ma_benh_nhan = 'TESTB-BN01' AND kp.ma_khoa = 'TESTB-KP';
 --
 -- INSERT INTO thuoc (ma_thuoc, ten_thuoc, don_vi_tinh, gia_ban)
--- VALUES ('TESTB-C', 'Thuốc thử B-C', 'viên', 3000);
+-- VALUES ('TESTB-C', 'Cefixime thử B-C', 'viên', 3000);
 --
 -- INSERT INTO lo_thuoc (thuoc_id, so_lo, ngay_san_xuat, han_su_dung, so_luong_ton)
 -- SELECT thuoc_id, 'LO-TESTB-C', CURRENT_DATE - 30, CURRENT_DATE + 365, 5
@@ -394,7 +394,7 @@ ROLLBACK;
 -- Kỳ vọng: cửa sổ 2 có state = active, wait_event_type = Lock; cửa sổ 1 là idle in transaction.
 --
 -- ---- B4. Cửa sổ 1: bấm COMMIT. Cửa sổ 2 ngay sau đó phải báo lỗi: ----
---      BR03: Thuốc Thuốc thử B-C chỉ còn 0 đơn vị khả dụng, không đủ kê 5
+--      BR03: Thuốc Cefixime thử B-C chỉ còn 0 đơn vị khả dụng, không đủ kê 5
 --      rồi bấm ROLLBACK ở cửa sổ 2. Chụp ảnh kết quả đưa vào PR.
 --
 -- ---- B5. TÁI HIỆN LỖI KHI KHÔNG KHÓA (để đặc tả BR03 "tái hiện rồi khắc phục") ----
@@ -420,21 +420,16 @@ ROLLBACK;
 --   DROP FUNCTION fn_thu_khong_khoa();
 --
 -- ---- B6. DỌN DỮ LIỆU PHẦN B ----
--- Khối "xóa đơn" (dùng giữa các lần chạy lại):
+-- Khối "xóa đơn" (dùng giữa các lần chạy lại). KHÔNG xóa audit_log: nhật ký kiểm toán
+-- chỉ ghi thêm, không bao giờ xóa; các dòng audit do việc dọn này sinh ra được giữ lại.
 --   DO $$
---   DECLARE v_dons BIGINT[]; v_cts BIGINT[];
+--   DECLARE v_dons BIGINT[];
 --   BEGIN
 --       SELECT array_agg(d.don_thuoc_id) INTO v_dons
 --       FROM don_thuoc d JOIN ca_kham ck ON ck.ca_kham_id = d.ca_kham_id
 --       WHERE ck.ma_ca_kham LIKE 'TESTB-%';
---       SELECT array_agg(ct.chi_tiet_dt_id) INTO v_cts
---       FROM chi_tiet_don_thuoc ct WHERE ct.don_thuoc_id = ANY(v_dons);
 --       DELETE FROM chi_tiet_don_thuoc WHERE don_thuoc_id = ANY(v_dons);
 --       DELETE FROM don_thuoc WHERE don_thuoc_id = ANY(v_dons);
---       -- xóa luôn dòng audit do chính việc dọn này sinh ra
---       DELETE FROM audit_log
---       WHERE (ten_bang = 'don_thuoc' AND ban_ghi_id IN (SELECT unnest(v_dons)::TEXT))
---          OR (ten_bang = 'chi_tiet_don_thuoc' AND ban_ghi_id IN (SELECT unnest(v_cts)::TEXT));
 --   END $$;
 -- Khối "xóa seed" (chạy SAU khối xóa đơn, khi đã xong hẳn phần B):
 --   DELETE FROM lo_thuoc  WHERE so_lo = 'LO-TESTB-C';
