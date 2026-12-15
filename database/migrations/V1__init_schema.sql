@@ -1,3 +1,9 @@
+DROP TABLE IF EXISTS
+    chi_tiet_phieu_nhap, audit_log, hoa_don, chi_tiet_xuat_lo,
+    chi_tiet_don_thuoc, don_thuoc, lo_thuoc, phieu_nhap_kho, thuoc,
+    nha_cung_cap, chi_tiet_chi_dinh, dich_vu_cls, ca_kham, lich_hen,
+    lich_truc, the_bhyt, benh_nhan, tai_khoan, nhan_vien, vai_tro, khoa_phong
+CASCADE;
 -- 1. Khoa / Phòng ban / Chuyên khoa (phân cấp cây)
 CREATE TABLE khoa_phong (
     khoa_phong_id   BIGSERIAL PRIMARY KEY,
