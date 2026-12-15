@@ -219,11 +219,11 @@ phan_nhom_tuoi AS (
         benh_nhan_id,
         gioi_tinh,
 
-        CASE
-            WHEN tuoi < 18 THEN 'Duoi 18 tuoi'
-            WHEN tuoi BETWEEN 18 AND 35 THEN '18 - 35 tuoi'
-            WHEN tuoi BETWEEN 36 AND 60 THEN '36 - 60 tuoi'
-            ELSE 'Tren 60 tuoi'
+               CASE
+            WHEN tuoi < 18 THEN 'Dưới 18 tuổi'
+            WHEN tuoi BETWEEN 18 AND 35 THEN '18 – 35 tuổi'
+            WHEN tuoi BETWEEN 36 AND 60 THEN '36 – 60 tuổi'
+            ELSE 'Trên 60 tuổi'
         END AS nhom_tuoi,
 
         CASE
@@ -261,20 +261,19 @@ SELECT
     bn.benh_nhan_id,
     bn.ma_benh_nhan,
     bn.ho_ten,
-
     (
         SELECT COUNT(*)
         FROM ca_kham ck
         WHERE ck.benh_nhan_id = bn.benh_nhan_id
+          AND ck.trang_thai <> 'DA_HUY'
     ) AS so_lan_kham
-
 FROM benh_nhan bn
-
 WHERE
     (
         SELECT COUNT(*)
         FROM ca_kham ck
         WHERE ck.benh_nhan_id = bn.benh_nhan_id
+          AND ck.trang_thai <> 'DA_HUY'
     )
     >
     (
@@ -286,10 +285,10 @@ WHERE
             FROM benh_nhan bn2
             LEFT JOIN ca_kham ck2
                 ON bn2.benh_nhan_id = ck2.benh_nhan_id
+               AND ck2.trang_thai <> 'DA_HUY'
             GROUP BY bn2.benh_nhan_id
         ) AS thong_ke
     )
-
 ORDER BY so_lan_kham DESC;
 
 
