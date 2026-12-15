@@ -24,6 +24,9 @@
 
 
 BEGIN;
+TRUNCATE TABLE lo_thuoc, dich_vu_cls, thuoc, nha_cung_cap,
+               the_bhyt, benh_nhan, tai_khoan, nhan_vien, vai_tro, khoa_phong
+RESTART IDENTITY CASCADE;
 
 
 -- 1. KHOA_PHONG: có khoa cha, khoa con và khoa Hành chính
@@ -271,11 +274,14 @@ VALUES
 
 INSERT INTO lo_thuoc
     (thuoc_id, so_lo, ngay_san_xuat, han_su_dung, so_luong_ton)
-VALUES
-    (1, 'PARA-LOW-01', CURRENT_DATE - 30, CURRENT_DATE + 365, 5),
-    (2, 'AMOX-LOW-01', CURRENT_DATE - 30, CURRENT_DATE + 400, 3),
-    (10, 'SIRO-EXPIRED-01', CURRENT_DATE - 730, CURRENT_DATE - 365, 40),
-    (11, 'SATKHUAN-EXPIRED-01', CURRENT_DATE - 700, CURRENT_DATE - 335, 25);
+SELECT t.thuoc_id, v.so_lo, v.nsx, v.hsd, v.ton
+FROM (VALUES
+    ('T001', 'PARA-LOW-01',         CURRENT_DATE - 30,  CURRENT_DATE + 365, 5),
+    ('T002', 'AMOX-LOW-01',         CURRENT_DATE - 30,  CURRENT_DATE + 400, 3),
+    ('T010', 'SIRO-EXPIRED-01',     CURRENT_DATE - 730, CURRENT_DATE - 365, 40),
+    ('T011', 'SATKHUAN-EXPIRED-01', CURRENT_DATE - 700, CURRENT_DATE - 335, 25)
+) AS v(ma_thuoc, so_lo, nsx, hsd, ton)
+JOIN thuoc t ON t.ma_thuoc = v.ma_thuoc;
 
 
 -- Đồng bộ sequence cho các bảng đã chèn ID tường minh.
