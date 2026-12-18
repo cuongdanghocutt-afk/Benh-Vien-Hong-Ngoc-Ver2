@@ -435,22 +435,26 @@ WHERE NOT EXISTS (
           SELECT 1
           FROM phieu_nhap_kho pn
           JOIN chi_tiet_phieu_nhap ctpn
-              ON ctpn.phieu_nhap_id = pn.phieu_nhap_id
+            ON ctpn.phieu_nhap_id = pn.phieu_nhap_id
+          JOIN lo_thuoc lt
+            ON lt.lo_thuoc_id = ctpn.lo_thuoc_id
           WHERE pn.nha_cung_cap_id = ncc.nha_cung_cap_id
-            AND ctpn.thuoc_id = t_bhyt.thuoc_id
+            AND lt.thuoc_id = t_bhyt.thuoc_id
       )
 );
 
 -- Q16: Số lượng nhập lũy kế theo tháng của từng thuốc
 WITH nhap_theo_thang AS (
     SELECT
-        ctpn.thuoc_id,
+        lt.thuoc_id,
         date_trunc('month', pn.ngay_nhap)::date AS thang_nhap,
         SUM(ctpn.so_luong_nhap) AS so_luong_nhap_thang
     FROM chi_tiet_phieu_nhap ctpn
     JOIN phieu_nhap_kho pn
-        ON pn.phieu_nhap_id = ctpn.phieu_nhap_id
-    GROUP BY ctpn.thuoc_id, date_trunc('month', pn.ngay_nhap)::date
+      ON pn.phieu_nhap_id = ctpn.phieu_nhap_id
+    JOIN lo_thuoc lt
+      ON lt.lo_thuoc_id = ctpn.lo_thuoc_id
+    GROUP BY lt.thuoc_id, date_trunc('month', pn.ngay_nhap)::date
 )
 SELECT
     t.thuoc_id,
@@ -464,7 +468,7 @@ SELECT
     ) AS so_luong_nhap_luy_ke
 FROM nhap_theo_thang ntt
 JOIN thuoc t
-    ON t.thuoc_id = ntt.thuoc_id
+  ON t.thuoc_id = ntt.thuoc_id;
 ORDER BY t.thuoc_id ASC, ntt.thang_nhap ASC;
 
 
