@@ -468,7 +468,7 @@ SELECT
     ) AS so_luong_nhap_luy_ke
 FROM nhap_theo_thang ntt
 JOIN thuoc t
-  ON t.thuoc_id = ntt.thuoc_id;
+  ON t.thuoc_id = ntt.thuoc_id
 ORDER BY t.thuoc_id ASC, ntt.thang_nhap ASC;
 
 
