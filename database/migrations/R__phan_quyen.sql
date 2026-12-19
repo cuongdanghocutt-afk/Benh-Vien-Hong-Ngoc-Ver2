@@ -73,6 +73,8 @@ DECLARE
         'vai_tro',
         'tai_khoan',
         'lich_truc'
+        'thuoc'
+        'nha cung cap'
     ];
 BEGIN
     FOREACH tbl IN ARRAY admin_cru_tables LOOP
@@ -126,10 +128,14 @@ DO $$
 DECLARE
     tbl text;
     doctor_read_tables text[] := ARRAY[
-        'benh_nhan',
-        'lich_hen',
-        'lich_truc'
-    ];
+    'khoa_phong',
+    'dich_vu_cls',
+    'thuoc',
+    'benh_nhan',
+    'the_bhyt',
+    'lich_hen',
+    'lich_truc'
+];
     doctor_ru_tables text[] := ARRAY[
         'ca_kham'
     ];
@@ -191,9 +197,15 @@ BEGIN
 
     FOREACH tbl IN ARRAY pharma_cr_tables LOOP
         IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
-            EXECUTE format('GRANT SELECT, INSERT ON TABLE public.%I TO role_pharmacist;', tbl);
-        END IF;
-    END LOOP;
+            IF to_regclass('public.lo_thuoc') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE ON TABLE public.lo_thuoc TO role_pharmacist;
+END IF;
+IF to_regclass('public.phieu_nhap_kho') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE ON TABLE public.phieu_nhap_kho TO role_pharmacist;
+END IF;
+IF to_regclass('public.chi_tiet_phieu_nhap') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE ON TABLE public.chi_tiet_phieu_nhap TO role_pharmacist;
+END IF;
 
     IF to_regclass('public.lo_thuoc') IS NOT NULL THEN
         GRANT SELECT, INSERT, UPDATE ON TABLE public.lo_thuoc TO role_pharmacist;
