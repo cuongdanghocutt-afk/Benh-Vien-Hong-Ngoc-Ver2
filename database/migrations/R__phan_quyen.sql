@@ -72,9 +72,9 @@ DECLARE
         'nhan_vien',
         'vai_tro',
         'tai_khoan',
-        'lich_truc'
-        'thuoc'
-        'nha cung cap'
+        'lich_truc',
+        'thuoc',
+        'nha cung cap',
     ];
 BEGIN
     FOREACH tbl IN ARRAY admin_cru_tables LOOP
