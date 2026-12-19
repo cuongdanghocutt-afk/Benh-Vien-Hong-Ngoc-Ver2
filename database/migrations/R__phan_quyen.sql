@@ -20,6 +20,9 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_technician') THEN
         CREATE ROLE role_technician NOLOGIN;
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hospital_app_user') THEN
+    CREATE ROLE hospital_app_user NOLOGIN;
+END IF;
 END
 $$;
 
@@ -30,51 +33,62 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
 
 -- Quyen schema co ban
-GRANT USAGE ON SCHEMA public TO role_admin, role_receptionist, role_doctor, role_pharmacist, role_technician;
+GRANT USAGE ON SCHEMA public TO role_admin, role_receptionist, role_doctor, role_pharmacist, role_technician, hospital_app_user;
 
--- Thu hoi DELETE tren bang nghiep vu cho cac role
-REVOKE DELETE ON ALL TABLES IN SCHEMA public FROM role_admin, role_receptionist, role_doctor, role_pharmacist, role_technician;
-
--- 3. Quyen cho role_admin (khong dung ALL TABLES mu; chi ro cac bang co mat)
+-- Thu hoi toan bo quyen cu tren 21 bang that truoc khi cap lai (bao gom DELETE theo BR10)
 DO $$
 DECLARE
     tbl text;
-    admin_tables text[] := ARRAY[
-        'benh_nhan',
-        'lich_kham',
-        'ho_so_kham',
-        'don_thuoc',
-        'chi_tiet_don_thuoc',
-        'thuoc',
-        'lo_thuoc',
-        'phieu_nhap_kho',
-        'chi_tiet_phieu_nhap',
-        'nha_cung_cap',
-        'phieu_xuat_kho',
-        'chi_tiet_phieu_xuat',
-        'chi_tiet_xuat_lo',
-        'lich_truc',
-        'nhan_vien',
-        'khoa_phong'
+    r text;
+    all_tables text[] := ARRAY[
+        'audit_log', 'benh_nhan', 'ca_kham', 'chi_tiet_chi_dinh',
+        'chi_tiet_don_thuoc', 'chi_tiet_phieu_nhap', 'chi_tiet_xuat_lo',
+        'dich_vu_cls', 'don_thuoc', 'hoa_don', 'khoa_phong', 'lich_hen',
+        'lich_truc', 'lo_thuoc', 'nha_cung_cap', 'nhan_vien',
+        'phieu_nhap_kho', 'tai_khoan', 'the_bhyt', 'thuoc', 'vai_tro'
+    ];
+    roles text[] := ARRAY[
+        'role_admin', 'role_receptionist', 'role_doctor',
+        'role_pharmacist', 'role_technician', 'hospital_app_user'
     ];
 BEGIN
-    FOREACH tbl IN ARRAY admin_tables LOOP
+    FOREACH tbl IN ARRAY all_tables LOOP
         IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
-            EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO role_admin', tbl);
+            FOREACH r IN ARRAY roles LOOP
+                EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM %I;', tbl, r);
+            END LOOP;
         END IF;
     END LOOP;
 END
 $$;
 
--- audit_log: role_admin chi duoc SELECT
+-- 3. Quyen cho role_admin (dung Ma tran 2.7.2: chi quan tri, KHONG truy cap lam sang/kho)
 DO $$
+DECLARE
+    tbl text;
+    admin_cru_tables text[] := ARRAY[
+        'khoa_phong',
+        'dich_vu_cls',
+        'nhan_vien',
+        'vai_tro',
+        'tai_khoan',
+        'lich_truc'
+    ];
 BEGIN
+    FOREACH tbl IN ARRAY admin_cru_tables LOOP
+        IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO role_admin;', tbl);
+        END IF;
+    END LOOP;
+
     IF to_regclass('public.audit_log') IS NOT NULL THEN
-        REVOKE INSERT, UPDATE, DELETE ON TABLE public.audit_log FROM role_admin, role_receptionist, role_doctor, role_pharmacist, role_technician;
         GRANT SELECT ON TABLE public.audit_log TO role_admin;
     END IF;
 END
 $$;
+
+-- Cap quyen doc de app dang nhap
+GRANT SELECT ON TABLE public.tai_khoan, public.vai_tro, public.nhan_vien TO hospital_app_user;
 
 -- 4. Quyen nghiep vu cho role_receptionist
 DO $$
@@ -82,7 +96,7 @@ DECLARE
     tbl text;
     reception_tables text[] := ARRAY[
         'benh_nhan',
-        'lich_kham',
+        'lich_hen',
         'lich_truc'
     ];
 BEGIN
@@ -100,12 +114,12 @@ DECLARE
     tbl text;
     doctor_read_tables text[] := ARRAY[
         'benh_nhan',
-        'lich_kham',
+        'lich_hen',
         'thuoc',
         'lich_truc'
     ];
     doctor_write_tables text[] := ARRAY[
-        'ho_so_kham',
+        'ca_kham',
         'don_thuoc',
         'chi_tiet_don_thuoc'
     ];
