@@ -167,14 +167,24 @@ BEGIN
 END
 $$;
 
--- 7. Quyen nghiep vu cho role_technician
+-- 7. Quyen nghiep vu cho role_technician (BR13: khong cap SELECT truc tiep benh_nhan)
 DO $$
+DECLARE
+    tbl text;
+    tech_read_tables text[] := ARRAY[
+        'khoa_phong',
+        'dich_vu_cls',
+        'lich_truc'
+    ];
 BEGIN
-    IF to_regclass('public.lich_truc') IS NOT NULL THEN
-        GRANT SELECT ON TABLE public.lich_truc TO role_technician;
-    END IF;
-    IF to_regclass('public.benh_nhan') IS NOT NULL THEN
-        GRANT SELECT ON TABLE public.benh_nhan TO role_technician;
+    FOREACH tbl IN ARRAY tech_read_tables LOOP
+        IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+            EXECUTE format('GRANT SELECT ON TABLE public.%I TO role_technician;', tbl);
+        END IF;
+    END LOOP;
+
+    IF to_regclass('public.chi_tiet_chi_dinh') IS NOT NULL THEN
+        GRANT SELECT, UPDATE ON TABLE public.chi_tiet_chi_dinh TO role_technician;
     END IF;
 END
 $$;
