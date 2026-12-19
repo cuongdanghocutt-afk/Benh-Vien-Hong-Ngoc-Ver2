@@ -94,15 +94,28 @@ GRANT SELECT ON TABLE public.tai_khoan, public.vai_tro, public.nhan_vien TO hosp
 DO $$
 DECLARE
     tbl text;
-    reception_tables text[] := ARRAY[
+    reception_cru_tables text[] := ARRAY[
         'benh_nhan',
+        'the_bhyt',
         'lich_hen',
+        'ca_kham',
+        'hoa_don'
+    ];
+    reception_read_tables text[] := ARRAY[
+        'khoa_phong',
+        'dich_vu_cls',
         'lich_truc'
     ];
 BEGIN
-    FOREACH tbl IN ARRAY reception_tables LOOP
+    FOREACH tbl IN ARRAY reception_cru_tables LOOP
         IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
-            EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO role_receptionist', tbl);
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO role_receptionist;', tbl);
+        END IF;
+    END LOOP;
+
+    FOREACH tbl IN ARRAY reception_read_tables LOOP
+        IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+            EXECUTE format('GRANT SELECT ON TABLE public.%I TO role_receptionist;', tbl);
         END IF;
     END LOOP;
 END
@@ -115,54 +128,75 @@ DECLARE
     doctor_read_tables text[] := ARRAY[
         'benh_nhan',
         'lich_hen',
-        'thuoc',
         'lich_truc'
     ];
-    doctor_write_tables text[] := ARRAY[
-        'ca_kham',
+    doctor_ru_tables text[] := ARRAY[
+        'ca_kham'
+    ];
+    doctor_cru_tables text[] := ARRAY[
+        'chi_tiet_chi_dinh',
         'don_thuoc',
         'chi_tiet_don_thuoc'
     ];
 BEGIN
     FOREACH tbl IN ARRAY doctor_read_tables LOOP
         IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
-            EXECUTE format('GRANT SELECT ON TABLE public.%I TO role_doctor', tbl);
+            EXECUTE format('GRANT SELECT ON TABLE public.%I TO role_doctor;', tbl);
         END IF;
     END LOOP;
 
-    FOREACH tbl IN ARRAY doctor_write_tables LOOP
+    FOREACH tbl IN ARRAY doctor_ru_tables LOOP
         IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
-            EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO role_doctor', tbl);
+            EXECUTE format('GRANT SELECT, UPDATE ON TABLE public.%I TO role_doctor;', tbl);
+        END IF;
+    END LOOP;
+
+    FOREACH tbl IN ARRAY doctor_cru_tables LOOP
+        IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO role_doctor;', tbl);
         END IF;
     END LOOP;
 END
 $$;
-
 -- 6. Quyen nghiep vu kho cho role_pharmacist
 DO $$
 DECLARE
     tbl text;
-    kho_tables text[] := ARRAY[
+    pharma_read_tables text[] := ARRAY[
+        'khoa_phong',
+        'dich_vu_cls',
         'thuoc',
-        'lo_thuoc',
-        'phieu_nhap_kho',
-        'chi_tiet_phieu_nhap',
         'nha_cung_cap',
-        'phieu_xuat_kho',
-        'chi_tiet_phieu_xuat',
-        'chi_tiet_xuat_lo',
+        'lich_truc'
+    ];
+    pharma_ru_tables text[] := ARRAY[
         'don_thuoc',
         'chi_tiet_don_thuoc'
     ];
+    pharma_cr_tables text[] := ARRAY[
+        'chi_tiet_xuat_lo'
+    ];
 BEGIN
-    FOREACH tbl IN ARRAY kho_tables LOOP
+    FOREACH tbl IN ARRAY pharma_read_tables LOOP
         IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
-            EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO role_pharmacist', tbl);
+            EXECUTE format('GRANT SELECT ON TABLE public.%I TO role_pharmacist;', tbl);
         END IF;
     END LOOP;
 
-    IF to_regclass('public.lich_truc') IS NOT NULL THEN
-        GRANT SELECT ON TABLE public.lich_truc TO role_pharmacist;
+    FOREACH tbl IN ARRAY pharma_ru_tables LOOP
+        IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+            EXECUTE format('GRANT SELECT, UPDATE ON TABLE public.%I TO role_pharmacist;', tbl);
+        END IF;
+    END LOOP;
+
+    FOREACH tbl IN ARRAY pharma_cr_tables LOOP
+        IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+            EXECUTE format('GRANT SELECT, INSERT ON TABLE public.%I TO role_pharmacist;', tbl);
+        END IF;
+    END LOOP;
+
+    IF to_regclass('public.lo_thuoc') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.lo_thuoc TO role_pharmacist;
     END IF;
 END
 $$;
@@ -193,14 +227,13 @@ $$;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO role_admin, role_receptionist, role_doctor, role_pharmacist;
 
 -- 9. Cap quyen thuc thi ham / thu tuc
--- Thay cho khối vòng lặp ở mục 9
 DO $$
 DECLARE
     fn_rec record;
     obj_kind text;
 BEGIN
     FOR fn_rec IN
-        SELECT p.oid::regprocedure AS sig, p.prokind
+        SELECT p.oid::regprocedure AS sig, p.proname, p.prokind
         FROM pg_proc p
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public'
@@ -208,12 +241,10 @@ BEGIN
           AND p.prokind IN ('f', 'p')
     LOOP
         obj_kind := CASE WHEN fn_rec.prokind = 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END;
-        IF pg_get_function_identity_arguments(fn_rec.sig) IS NOT NULL THEN
-            IF split_part(fn_rec.sig::text, '(', 1) = 'sp_ke_don' THEN
-                EXECUTE format('GRANT EXECUTE ON %s %s TO role_doctor', obj_kind, fn_rec.sig);
-            ELSE
-                EXECUTE format('GRANT EXECUTE ON %s %s TO role_admin', obj_kind, fn_rec.sig);
-            END IF;
+        IF fn_rec.proname = 'sp_ke_don' THEN
+            EXECUTE format('GRANT EXECUTE ON %s %s TO role_doctor;', obj_kind, fn_rec.sig);
+        ELSE
+            EXECUTE format('GRANT EXECUTE ON %s %s TO role_admin;', obj_kind, fn_rec.sig);
         END IF;
     END LOOP;
 END
