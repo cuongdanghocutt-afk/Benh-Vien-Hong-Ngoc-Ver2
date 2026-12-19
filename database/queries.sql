@@ -385,7 +385,91 @@ ORDER BY a.thoi_diem DESC;
 -- =====================================================================
 -- PHẦN TV4 (Q13 – Q16) – Phùng Thị Minh Ánh
 -- =====================================================================
--- (TV4 viết Q13 – Q16 tại đây)
+-- -- Q13: Thuốc có tổng tồn các lô còn hạn dưới nguong_canh_bao
+SELECT
+    t.thuoc_id,
+    t.ten_thuoc,
+    t.nguong_canh_bao,
+    COALESCE(SUM(lt.so_luong_ton), 0) AS tong_ton_con_han
+FROM thuoc t
+LEFT JOIN lo_thuoc lt
+    ON lt.thuoc_id = t.thuoc_id
+   AND lt.han_su_dung >= CURRENT_DATE
+   AND lt.so_luong_ton > 0
+GROUP BY t.thuoc_id, t.ten_thuoc, t.nguong_canh_bao
+HAVING COALESCE(SUM(lt.so_luong_ton), 0) < t.nguong_canh_bao;
+
+-- Q14: Các lô hết hạn trong 30 ngày tới (nối qua chi_tiet_phieu_nhap), sắp theo FEFO
+SELECT
+    lt.lo_thuoc_id,
+    lt.han_su_dung,
+    lt.so_luong_ton,
+    t.thuoc_id,
+    t.ten_thuoc,
+    ncc.nha_cung_cap_id,
+    ncc.ten_ncc
+FROM lo_thuoc lt
+JOIN thuoc t
+    ON t.thuoc_id = lt.thuoc_id
+JOIN chi_tiet_phieu_nhap ctpn
+    ON ctpn.lo_thuoc_id = lt.lo_thuoc_id
+JOIN phieu_nhap_kho pn
+    ON pn.phieu_nhap_id = ctpn.phieu_nhap_id
+JOIN nha_cung_cap ncc
+    ON ncc.nha_cung_cap_id = pn.nha_cung_cap_id
+WHERE lt.han_su_dung >= CURRENT_DATE
+  AND lt.han_su_dung <= CURRENT_DATE + INTERVAL '30 days'
+  AND lt.so_luong_ton > 0
+ORDER BY lt.han_su_dung ASC, lt.lo_thuoc_id ASC;
+
+-- Q15: Nhà cung cấp đã cung cấp tất cả thuốc có thuoc_bhyt = TRUE
+SELECT
+    ncc.nha_cung_cap_id,
+    ncc.ten_ncc
+FROM nha_cung_cap ncc
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM thuoc t_bhyt
+    WHERE t_bhyt.thuoc_bhyt = TRUE
+      AND NOT EXISTS (
+          SELECT 1
+          FROM phieu_nhap_kho pn
+          JOIN chi_tiet_phieu_nhap ctpn
+            ON ctpn.phieu_nhap_id = pn.phieu_nhap_id
+          JOIN lo_thuoc lt
+            ON lt.lo_thuoc_id = ctpn.lo_thuoc_id
+          WHERE pn.nha_cung_cap_id = ncc.nha_cung_cap_id
+            AND lt.thuoc_id = t_bhyt.thuoc_id
+      )
+);
+
+-- Q16: Số lượng nhập lũy kế theo tháng của từng thuốc
+WITH nhap_theo_thang AS (
+    SELECT
+        lt.thuoc_id,
+        date_trunc('month', pn.ngay_nhap)::date AS thang_nhap,
+        SUM(ctpn.so_luong_nhap) AS so_luong_nhap_thang
+    FROM chi_tiet_phieu_nhap ctpn
+    JOIN phieu_nhap_kho pn
+      ON pn.phieu_nhap_id = ctpn.phieu_nhap_id
+    JOIN lo_thuoc lt
+      ON lt.lo_thuoc_id = ctpn.lo_thuoc_id
+    GROUP BY lt.thuoc_id, date_trunc('month', pn.ngay_nhap)::date
+)
+SELECT
+    t.thuoc_id,
+    t.ten_thuoc,
+    ntt.thang_nhap,
+    ntt.so_luong_nhap_thang,
+    SUM(ntt.so_luong_nhap_thang) OVER (
+        PARTITION BY ntt.thuoc_id
+        ORDER BY ntt.thang_nhap ASC
+        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS so_luong_nhap_luy_ke
+FROM nhap_theo_thang ntt
+JOIN thuoc t
+  ON t.thuoc_id = ntt.thuoc_id
+ORDER BY t.thuoc_id ASC, ntt.thang_nhap ASC;
 
 
 -- =====================================================================

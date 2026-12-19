@@ -7,11 +7,14 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-hospital}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-doi_mat_khau_nay}
+      APP_DB_USER: ${APP_DB_USER:-hospital_app_user}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       # PostgreSQL 18+: gắn volume vào /var/lib/postgresql (không phải /var/lib/postgresql/data)
       - postgres_data:/var/lib/postgresql
+      - ./database/security:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-hospital}"]
       interval: 5s
