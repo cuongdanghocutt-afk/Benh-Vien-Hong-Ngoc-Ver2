@@ -75,9 +75,9 @@ ORDER BY
     CASE lh.ca_kham WHEN 'SANG' THEN 1 WHEN 'CHIEU' THEN 2 ELSE 3 END,
     lh.so_thu_tu;
 
--- Q02. Những khoa nào có hơn 50 ca khám hoàn thành trong tháng này?
+-- Q02. Những khoa nào có hơn 10 ca khám hoàn thành trong tháng này?
 -- Người viết: TV1 – Nguyễn Vân Anh | Kỹ thuật: GROUP BY + HAVING
---   N = 50: đổi số ở dòng HAVING khi cần.
+--   N = 10: đổi số ở dòng HAVING khi cần.
 --   Lọc theo khoảng thời gian (>= đầu tháng, < đầu tháng sau) để dùng được chỉ mục.
 SELECT
     kp.ma_khoa,
@@ -89,7 +89,7 @@ WHERE ck.trang_thai = 'HOAN_THANH'
   AND ck.thoi_gian_kham >= date_trunc('month', CURRENT_DATE)
   AND ck.thoi_gian_kham <  date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
 GROUP BY kp.khoa_phong_id, kp.ma_khoa, kp.ten_khoa
-HAVING COUNT(*) > 50
+HAVING COUNT(*) > 10
 ORDER BY so_ca_hoan_thanh DESC;
 
 -- Q03. Bệnh nhân nào đã có hồ sơ nhưng chưa từng có ca khám nào?
@@ -385,7 +385,8 @@ ORDER BY a.thoi_diem DESC;
 -- =====================================================================
 -- PHẦN TV4 (Q13 – Q16) – Phùng Thị Minh Ánh
 -- =====================================================================
--- -- Q13: Thuốc có tổng tồn các lô còn hạn dưới nguong_canh_bao
+-- Q13. Thuốc nào có tổng tồn các lô còn hạn dưới ngưỡng cảnh báo (nguong_canh_bao)?
+-- Người viết: TV4 – Phùng Thị Minh Ánh | Kỹ thuật: GROUP BY + HAVING
 SELECT
     t.thuoc_id,
     t.ten_thuoc,
@@ -399,7 +400,8 @@ LEFT JOIN lo_thuoc lt
 GROUP BY t.thuoc_id, t.ten_thuoc, t.nguong_canh_bao
 HAVING COALESCE(SUM(lt.so_luong_ton), 0) < t.nguong_canh_bao;
 
--- Q14: Các lô hết hạn trong 30 ngày tới (nối qua chi_tiet_phieu_nhap), sắp theo FEFO
+-- Q14. Những lô thuốc nào sắp hết hạn trong 30 ngày tới (kèm thuốc và nhà cung cấp, sắp theo FEFO)?
+-- Người viết: TV4 – Phùng Thị Minh Ánh | Kỹ thuật: JOIN ≥ 3 bảng (lo_thuoc, thuoc, chi_tiet_phieu_nhap, phieu_nhap_kho, nha_cung_cap)
 SELECT
     lt.lo_thuoc_id,
     lt.han_su_dung,
@@ -422,7 +424,8 @@ WHERE lt.han_su_dung >= CURRENT_DATE
   AND lt.so_luong_ton > 0
 ORDER BY lt.han_su_dung ASC, lt.lo_thuoc_id ASC;
 
--- Q15: Nhà cung cấp đã cung cấp tất cả thuốc có thuoc_bhyt = TRUE
+-- Q15. Nhà cung cấp nào đã cung cấp tất cả các loại thuốc thuộc danh mục BHYT?
+-- Người viết: TV4 – Phùng Thị Minh Ánh | Kỹ thuật: Phép chia (NOT EXISTS lồng nhau)
 SELECT
     ncc.nha_cung_cap_id,
     ncc.ten_ncc
@@ -443,7 +446,8 @@ WHERE NOT EXISTS (
       )
 );
 
--- Q16: Số lượng nhập lũy kế theo tháng của từng thuốc
+-- Q16. Số lượng nhập kho lũy kế theo tháng của từng loại thuốc là bao nhiêu?
+-- Người viết: TV4 – Phùng Thị Minh Ánh | Kỹ thuật: Window function (SUM OVER) + CTE
 WITH nhap_theo_thang AS (
     SELECT
         lt.thuoc_id,
@@ -471,13 +475,6 @@ JOIN thuoc t
   ON t.thuoc_id = ntt.thuoc_id
 ORDER BY t.thuoc_id ASC, ntt.thang_nhap ASC;
 
-
--- =====================================================================
--- MẪU GHI MỘT CÂU TRUY VẤN (chép 3 dòng dưới khi viết câu mới, đổi số Q và nội dung)
--- =====================================================================
--- Q01. <Câu hỏi nghiệp vụ>
--- Người viết: TVx | Kỹ thuật: JOIN >= 3 bảng
--- SELECT ...;
 
 -- =====================================================================
 -- PHẦN TV5 (Q17 – Q20) – Đinh Tuấn Cường
