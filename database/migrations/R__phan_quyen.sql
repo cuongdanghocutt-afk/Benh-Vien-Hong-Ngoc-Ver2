@@ -74,7 +74,7 @@ DECLARE
         'tai_khoan',
         'lich_truc',
         'thuoc',
-        'nha cung cap',
+        'nha cung cap'
     ];
 BEGIN
     FOREACH tbl IN ARRAY admin_cru_tables LOOP
