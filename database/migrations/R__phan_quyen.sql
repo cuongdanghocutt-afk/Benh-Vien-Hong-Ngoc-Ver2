@@ -74,7 +74,7 @@ DECLARE
         'tai_khoan',
         'lich_truc',
         'thuoc',
-        'nha cung cap'
+        'nha_cung_cap'
     ];
 BEGIN
     FOREACH tbl IN ARRAY admin_cru_tables LOOP
@@ -197,18 +197,18 @@ BEGIN
 
     FOREACH tbl IN ARRAY pharma_cr_tables LOOP
         IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
-            IF to_regclass('public.lo_thuoc') IS NOT NULL THEN
-    GRANT SELECT, INSERT, UPDATE ON TABLE public.lo_thuoc TO role_pharmacist;
-END IF;
-IF to_regclass('public.phieu_nhap_kho') IS NOT NULL THEN
-    GRANT SELECT, INSERT, UPDATE ON TABLE public.phieu_nhap_kho TO role_pharmacist;
-END IF;
-IF to_regclass('public.chi_tiet_phieu_nhap') IS NOT NULL THEN
-    GRANT SELECT, INSERT, UPDATE ON TABLE public.chi_tiet_phieu_nhap TO role_pharmacist;
-END IF;
+            EXECUTE format('GRANT SELECT, INSERT ON TABLE public.%I TO role_pharmacist;', tbl);
+        END IF;
+    END LOOP;
 
     IF to_regclass('public.lo_thuoc') IS NOT NULL THEN
         GRANT SELECT, INSERT, UPDATE ON TABLE public.lo_thuoc TO role_pharmacist;
+    END IF;
+    IF to_regclass('public.phieu_nhap_kho') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.phieu_nhap_kho TO role_pharmacist;
+    END IF;
+    IF to_regclass('public.chi_tiet_phieu_nhap') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.chi_tiet_phieu_nhap TO role_pharmacist;
     END IF;
 END
 $$;

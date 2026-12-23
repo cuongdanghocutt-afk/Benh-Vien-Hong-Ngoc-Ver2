@@ -1,0 +1,65 @@
+:root {
+  /* Dark Navy Sidebar (FixPoint Shell) */
+  --sidebar-navy: #152849;
+  --sidebar-active: #274470;
+  --sidebar-accent: #4e84ed;
+  --sidebar-counter: #3e588b;
+  --sidebar-ink: #c1d1eb;
+  --sidebar-muted: #8fa3c4;
+  --sidebar-width: 252px;
+
+  /* ArchitectUI Main Workspace */
+  --canvas-bg: #f1f4f6;
+  --topbar-bg: #fafbfc;
+  --surface-card: #ffffff;
+  --border-subtle: rgba(26, 54, 126, 0.11);
+  --border-light: #e9ecef;
+
+  /* Typography Ink (WCAG AA >= 4.5:1) */
+  --ink-primary: #141f35;
+  --ink-secondary: #343a40;
+  --ink-muted: #5c6882;
+
+  /* ArchitectUI Brand & Semantic Accents */
+  --brand-indigo: #3f6ad8;
+  --brand-indigo-hover: #3258bc;
+  --brand-cyan: #16aaff;
+  --brand-cyan-hover: #0d95e8;
+  --brand-green: #3ac47d;
+  --brand-green-dark: #158058;
+  --brand-amber: #f7b924;
+  --brand-amber-dark: #b45309;
+  --brand-crimson: #d92550;
+
+  /* Soft Semantic Tints */
+  --tint-info-bg: #ecf4fd;
+  --tint-info-fg: #2554c2;
+  --tint-success-bg: #eaf8ef;
+  --tint-success-fg: #158058;
+  --tint-warn-bg: #fef4eb;
+  --tint-warn-fg: #b45309;
+  --tint-danger-bg: #fff2f1;
+  --tint-danger-fg: #c5283d;
+
+  /* Typography & Radii */
+  --font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-nav: 10px;
+  --radius-pill: 9999px;
+
+  /* Elevation & Motion (Emil Kowalski) */
+  --shadow-card: 0 0.46875rem 2.1875rem rgba(4, 9, 20, 0.03),
+                 0 0.9375rem 1.40625rem rgba(4, 9, 20, 0.03),
+                 0 0.25rem 0.53125rem rgba(4, 9, 20, 0.05),
+                 0 0.125rem 0.1875rem rgba(4, 9, 20, 0.03);
+  --shadow-topbar: 0 0.46875rem 2.1875rem rgba(4, 9, 20, 0.03),
+                   0 0.25rem 0.53125rem rgba(4, 9, 20, 0.05);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --topbar-height: 60px;
+}
+
+html.font-lg {
+  font-size: 17px;
+}

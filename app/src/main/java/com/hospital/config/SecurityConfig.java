@@ -37,6 +37,7 @@ public class SecurityConfig {
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/api/health", "/api/auth/login").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/dashboard/**").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/don-thuoc").hasRole("BAC_SI")
 						.requestMatchers(HttpMethod.GET, "/api/don-thuoc/*/lich-su").hasRole("ADMIN")
 						.requestMatchers("/api/**").authenticated()

@@ -14,7 +14,7 @@ public class HealthController {
 	@GetMapping
 	public ApiResponse<Map<String, String>> checkHealth() {
 		return ApiResponse.ok(
-				"Hệ thống quản lý bệnh viện DT01 đang hoạt động",
+				"Hệ thống quản lý Bệnh Viện Hồng Ngọc Ver2 đang hoạt động",
 				Map.of("service", "hospital-management", "status", "UP")
 		);
 	}
