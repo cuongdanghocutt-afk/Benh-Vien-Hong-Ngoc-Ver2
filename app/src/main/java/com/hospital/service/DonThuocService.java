@@ -102,10 +102,8 @@ public class DonThuocService {
 
 	@Transactional(readOnly = true)
 	public List<LichSuDonThuocItem> layLichSuSuaDon(Long donThuocId) {
-		if (!donThuocRepository.existsById(donThuocId)) {
-			throw new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn thuốc #" + donThuocId);
-		}
-
+		// Theo BR13 (ma trận 2.7.2), role_admin chỉ đọc audit_log và gọi fn_lich_su_don,
+		// không truy vấn trực tiếp bảng don_thuoc để tránh lỗi permission denied.
 		return jdbcTemplate.query(
 				"""
 				SELECT thoi_diem, nguoi_sua, ten_bang, hanh_dong, truong, gia_tri_cu, gia_tri_moi

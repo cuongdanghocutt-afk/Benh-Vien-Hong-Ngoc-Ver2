@@ -382,6 +382,9 @@ class DonThuocIntegrationTest extends AbstractIntegrationTest {
 	}
 
 	private void ensureDatabaseRolesAndGrants() {
+		// Cấp quyền tối thiểu đúng ma trận 2.7.2 (BR13):
+		// - role_doctor chỉ đọc thuoc/ca_kham, CRU don_thuoc/chi_tiet_don_thuoc và gọi sp_ke_don
+		// - role_admin chỉ đọc audit_log/tai_khoan/nhan_vien và gọi fn_lich_su_don (KHÔNG đọc don_thuoc)
 		jdbcTemplate.execute("""
 				DO $$
 				BEGIN
@@ -393,9 +396,13 @@ class DonThuocIntegrationTest extends AbstractIntegrationTest {
 				    END IF;
 				END $$;
 				GRANT USAGE ON SCHEMA public TO role_doctor, role_admin;
-				GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO role_doctor, role_admin;
-				GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO role_doctor, role_admin;
+				GRANT SELECT ON TABLE thuoc, ca_kham TO role_doctor;
+				GRANT SELECT, INSERT, UPDATE ON TABLE don_thuoc, chi_tiet_don_thuoc TO role_doctor;
+				GRANT USAGE, SELECT ON SEQUENCE don_thuoc_don_thuoc_id_seq, chi_tiet_don_thuoc_chi_tiet_dt_id_seq, seq_ma_don_thuoc TO role_doctor;
 				GRANT EXECUTE ON PROCEDURE sp_ke_don(BIGINT, BIGINT, JSONB, TEXT, BIGINT) TO role_doctor;
+
+				REVOKE ALL PRIVILEGES ON TABLE don_thuoc, chi_tiet_don_thuoc FROM role_admin;
+				GRANT SELECT ON TABLE audit_log, tai_khoan, nhan_vien TO role_admin;
 				GRANT EXECUTE ON FUNCTION fn_lich_su_don(BIGINT) TO role_admin;
 				""");
 	}
