@@ -249,15 +249,23 @@ BEGIN
         FROM pg_proc p
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public'
-          AND p.proname IN ('sp_ke_don', 'fn_lich_su_don')
+          AND p.proname IN ('sp_ke_don', 'fn_lich_su_don', 'sp_xuat_kho_fefo', 'sp_lap_hoa_don', 'fn_tinh_vien_phi')
           AND p.prokind IN ('f', 'p')
     LOOP
         obj_kind := CASE WHEN fn_rec.prokind = 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END;
         IF fn_rec.proname = 'sp_ke_don' THEN
             EXECUTE format('GRANT EXECUTE ON %s %s TO role_doctor;', obj_kind, fn_rec.sig);
+        ELSIF fn_rec.proname = 'sp_xuat_kho_fefo' THEN
+            EXECUTE format('GRANT EXECUTE ON %s %s TO role_pharmacist;', obj_kind, fn_rec.sig);
+        ELSIF fn_rec.proname IN ('sp_lap_hoa_don', 'fn_tinh_vien_phi') THEN
+            EXECUTE format('GRANT EXECUTE ON %s %s TO role_receptionist;', obj_kind, fn_rec.sig);
         ELSE
             EXECUTE format('GRANT EXECUTE ON %s %s TO role_admin;', obj_kind, fn_rec.sig);
         END IF;
     END LOOP;
+
+    IF to_regclass('public.v_thuoc_kha_dung') IS NOT NULL THEN
+        GRANT SELECT ON public.v_thuoc_kha_dung TO role_doctor;
+    END IF;
 END
 $$;

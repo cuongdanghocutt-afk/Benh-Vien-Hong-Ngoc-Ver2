@@ -79,6 +79,13 @@
                   <span>Phân quyền RBAC</span>
                 </span>
               </button>
+              <a href="/swagger-ui.html" target="_blank" rel="noopener" class="nav-btn" style="text-decoration:none">
+                <span class="nav-left">
+                  <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                  <span>API Swagger</span>
+                </span>
+                <span style="font-size:12px; opacity:.8">↗</span>
+              </a>
             </div>
           </div>
         </nav>
@@ -142,6 +149,7 @@
           <button type="button" class="btn btn-dark-icon" id="refreshBtn" title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
           </button>
+          <button type="button" class="btn btn-indigo" id="openTiepNhanBtn">+ Tiếp nhận ca khám</button>
           <button type="button" class="btn btn-cyan" id="openKeDonBtn">+ Kê đơn thuốc</button>
         </div>
       </section>
@@ -227,6 +235,7 @@
               <div class="card-title">Ca khám đang hoạt động (Active Table)</div>
               <div class="tab-group" id="overviewStatusTabs">
                 <button type="button" class="active" data-status="ALL">Tất cả</button>
+                <button type="button" data-status="CHO_KHAM">Chờ khám</button>
                 <button type="button" data-status="DANG_KHAM">Đang khám</button>
                 <button type="button" data-status="HOAN_THANH">Hoàn thành</button>
               </div>
@@ -256,15 +265,19 @@
           <div class="card">
             <div class="card-header">
               <div class="card-title">Quản lý Ca khám &amp; Đơn thuốc</div>
-              <div class="tab-group" id="clinicalModeTabs">
-                <button type="button" class="active" data-mode="ca-kham">Ca khám</button>
-                <button type="button" data-mode="don-thuoc">Đơn thuốc</button>
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-indigo btn-sm" id="openTiepNhanInlineBtn">+ Thêm ca khám</button>
+                <div class="tab-group" id="clinicalModeTabs">
+                  <button type="button" class="active" data-mode="ca-kham">Ca khám</button>
+                  <button type="button" data-mode="don-thuoc">Đơn thuốc</button>
+                </div>
               </div>
             </div>
             <div class="table-toolbar">
               <input type="search" class="filter-input" id="clinicalSearch" placeholder="Tìm theo mã ca, mã đơn, bệnh nhân, bác sĩ...">
               <div class="tab-group" id="clinicalStatusFilter">
                 <button type="button" class="active" data-val="ALL">Tất cả</button>
+                <button type="button" data-val="CHO_KHAM">Chờ khám</button>
                 <button type="button" data-val="DANG_KHAM">Đang khám</button>
                 <button type="button" data-val="HOAN_THANH">Hoàn thành</button>
                 <button type="button" data-val="DA_HUY">Đã hủy</button>
@@ -285,7 +298,7 @@
         <section class="view-panel" id="view-patients">
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Hồ sơ Bệnh nhân &amp; Thẻ BHYT (2.000 hồ sơ)</div>
+              <div class="card-title">Hồ sơ Bệnh nhân &amp; Thẻ BHYT</div>
             </div>
             <div class="table-toolbar">
               <input type="search" class="filter-input" id="patientSearch" placeholder="Tìm mã BN, họ tên, số điện thoại...">
@@ -475,6 +488,50 @@
       <div class="modal-foot">
         <button type="button" class="btn btn-outline" data-close-modal="detailModal">Đóng</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: TIEP NHAN CA KHAM (POST /api/ca-kham) -->
+  <div class="modal-backdrop" id="tiepNhanModal" role="dialog" aria-modal="true" aria-labelledby="tiepNhanModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h2 id="tiepNhanModalTitle">Tiếp nhận ca khám thủ công (ROLE_HANH_CHINH)</h2>
+        <button type="button" class="modal-close" data-close-modal="tiepNhanModal" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="tiepNhanForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="tnPatientFilter">Tìm nhanh bệnh nhân (theo mã, tên hoặc SĐT)</label>
+            <input type="search" id="tnPatientFilter" class="form-control" placeholder="Nhập để lọc danh sách bệnh nhân...">
+          </div>
+          <div class="form-group">
+            <label for="tnBenhNhanId">Bệnh nhân</label>
+            <select id="tnBenhNhanId" class="form-control" required></select>
+          </div>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div class="form-group">
+              <label for="tnBacSiId">Bác sĩ phụ trách</label>
+              <select id="tnBacSiId" class="form-control" required></select>
+            </div>
+            <div class="form-group">
+              <label for="tnKhoaPhongId">Khoa / Phòng khám</label>
+              <select id="tnKhoaPhongId" class="form-control" required></select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="tnTienKham">Tiền khám dự kiến (VNĐ)</label>
+            <input type="number" id="tnTienKham" class="form-control" min="0" step="10000" value="150000" required>
+          </div>
+          <div class="form-group">
+            <label for="tnTrieuChung">Triệu chứng ban đầu</label>
+            <textarea id="tnTrieuChung" class="form-control" rows="2" placeholder="Ví dụ: Sốt nhẹ 38°C, đau họng, ho khan 2 ngày..."></textarea>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal="tiepNhanModal">Hủy</button>
+          <button type="submit" class="btn btn-indigo">Lưu &amp; Tiếp nhận ca khám</button>
+        </div>
+      </form>
     </div>
   </div>
 

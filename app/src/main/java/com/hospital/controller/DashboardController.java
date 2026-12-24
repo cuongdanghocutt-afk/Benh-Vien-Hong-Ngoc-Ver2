@@ -468,6 +468,55 @@ public class DashboardController {
 		return ApiResponse.ok("Danh sách hóa đơn", jdbc.queryForList(sql.toString(), params.toArray()));
 	}
 
+	@GetMapping("/tiep-nhan-options")
+	public ApiResponse<Map<String, Object>> tiepNhanOptions() {
+		List<Map<String, Object>> benhNhanList = jdbc.queryForList(
+				"""
+				SELECT
+					benh_nhan_id,
+					ma_benh_nhan,
+					ho_ten,
+					so_dien_thoai,
+					to_char(ngay_sinh, 'DD/MM/YYYY') AS ngay_sinh
+				FROM benh_nhan
+				ORDER BY benh_nhan_id ASC
+				LIMIT 500
+				"""
+		);
+		List<Map<String, Object>> bacSiList = jdbc.queryForList(
+				"""
+				SELECT
+					nv.nhan_vien_id,
+					nv.ma_nhan_vien,
+					nv.ho_ten,
+					nv.khoa_phong_id,
+					kp.ten_khoa
+				FROM nhan_vien nv
+				JOIN tai_khoan tk ON tk.nhan_vien_id = nv.nhan_vien_id
+				JOIN vai_tro vt ON vt.vai_tro_id = tk.vai_tro_id
+				LEFT JOIN khoa_phong kp ON kp.khoa_phong_id = nv.khoa_phong_id
+				WHERE nv.is_active = TRUE
+				  AND tk.is_active = TRUE
+				  AND vt.ma_vai_tro = 'BAC_SI'
+				ORDER BY nv.nhan_vien_id ASC
+				"""
+		);
+		List<Map<String, Object>> khoaPhongList = jdbc.queryForList(
+				"""
+				SELECT khoa_phong_id, ma_khoa, ten_khoa
+				FROM khoa_phong
+				WHERE is_active = TRUE
+				ORDER BY khoa_phong_id ASC
+				"""
+		);
+
+		Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("benhNhanList", benhNhanList);
+		payload.put("bacSiList", bacSiList);
+		payload.put("khoaPhongList", khoaPhongList);
+		return ApiResponse.ok("Danh mục tiếp nhận ca khám", payload);
+	}
+
 	private BigDecimal toDecimal(Object value) {
 		if (value == null) {
 			return BigDecimal.ZERO;

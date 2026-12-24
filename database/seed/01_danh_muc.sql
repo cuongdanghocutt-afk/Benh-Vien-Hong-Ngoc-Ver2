@@ -117,70 +117,92 @@ VALUES
        (12, 12, 5, 'ktv.laymau', '$2a$10$6UWanVTTsJU/51/miyAKuOnRztP2xVDRJi.W8c8nkeNPFON6SE4Pi', TRUE);
 
 
--- 5. BENH_NHAN: tạo 2.000 hồ sơ giả lập; giới tính NAM/NU cân đối và khớp tên đệm.
-
+-- 5. BENH_NHAN: tạo 200 hồ sơ bệnh nhân đa dạng, không lặp tên đơn điệu, phân bố tự nhiên.
 -- CCCD để NULL vì không dùng số định danh thật; UNIQUE cho phép nhiều NULL.
 
+SELECT setseed(0.2026);
+
+WITH bn_gen AS (
+    SELECT
+        g.i,
+        (random() < 0.5) AS is_nam,
+        floor(random() * 12)::int + 1 AS ho_idx,
+        floor(random() * 10)::int + 1 AS dem_idx,
+        floor(random() * 24)::int + 1 AS ten_idx,
+        floor(random() * 9)::int + 1 AS pfx_idx,
+        floor(random() * 16)::int + 1 AS addr_idx,
+        floor(random() * 23000)::int AS birth_off,
+        1000000 + floor(random() * 8999999)::int AS phone_tail
+    FROM generate_series(1, 200) AS g(i)
+)
 INSERT INTO benh_nhan
     (ma_benh_nhan, ho_ten, ngay_sinh, gioi_tinh, cccd, so_dien_thoai, dia_chi)
 SELECT
-    'BN' || lpad(g.i::text, 6, '0'),
-    CASE
-        WHEN g.i % 2 = 0 THEN
-            (ARRAY['Nguyễn Văn', 'Trần Văn', 'Lê Quang', 'Phạm Đức', 'Hoàng Minh'])
-             [1 + ((g.i - 1) % 5)]
-        ELSE
-            (ARRAY['Trần Thị', 'Nguyễn Thị', 'Lê Thu', 'Phạm Ngọc', 'Hoàng Mai'])
-                [1 + ((g.i - 1) % 5)]
-    END
+    'BN' || lpad(b.i::text, 6, '0'),
+    (ARRAY['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Huỳnh', 'Phan', 'Vũ', 'Võ', 'Đặng', 'Bùi', 'Đỗ'])[b.ho_idx]
     || ' ' ||
-    (ARRAY['An', 'Bình', 'Châu', 'Dũng', 'Giang', 'Hà', 'Khánh', 'Linh',
-           'Minh', 'Nam', 'Oanh', 'Phúc', 'Quân', 'Thảo', 'Trang', 'Tuấn'])
-        [1 + ((g.i - 1) % 16)],
-    DATE '1950-01-01' + ((g.i * 37) % 24000)::integer,
-    CASE WHEN g.i % 2 = 0 THEN 'NAM' ELSE 'NU' END,
+    CASE
+        WHEN b.is_nam THEN
+            (ARRAY['Văn', 'Quang', 'Đức', 'Minh', 'Hữu', 'Thanh', 'Tuấn', 'Quốc', 'Gia', 'Bảo'])[b.dem_idx]
+            || ' ' ||
+            (ARRAY['An', 'Bình', 'Cường', 'Dũng', 'Đạt', 'Hải', 'Hiếu', 'Hoàng',
+                   'Hùng', 'Huy', 'Khang', 'Khánh', 'Khoa', 'Long', 'Minh', 'Nam',
+                   'Nghĩa', 'Phong', 'Phúc', 'Quân', 'Sơn', 'Thành', 'Trung', 'Tuấn'])[b.ten_idx]
+        ELSE
+            (ARRAY['Thị', 'Thu', 'Ngọc', 'Phương', 'Thanh', 'Minh', 'Hoài', 'Khánh', 'Bảo', 'Thùy'])[b.dem_idx]
+            || ' ' ||
+            (ARRAY['Anh', 'Chi', 'Dung', 'Giang', 'Hà', 'Hạnh', 'Hằng', 'Hiền',
+                   'Hoa', 'Hương', 'Lan', 'Linh', 'Ly', 'Mai', 'My', 'Nga',
+                   'Nhi', 'Nhung', 'Oanh', 'Quỳnh', 'Tâm', 'Thảo', 'Trang', 'Vy'])[b.ten_idx]
+    END,
+    DATE '1955-01-01' + b.birth_off,
+    CASE WHEN b.is_nam THEN 'NAM' ELSE 'NU' END,
     NULL,
-    '09' || lpad((g.i % 100000000)::text, 8, '0'),
-    (ARRAY['Số 12 đường Hoa Phượng, Hà Nội',
-           'Ngõ 25 phố Bạch Mai, Hà Nội',
-           'Tổ 8 phường Tân Thịnh, Thái Nguyên',
-           'Đường Lê Lợi, Hải Phòng',
-           'Khu dân cư Hòa Lạc, Hà Nội',
-           'Đường Nguyễn Trãi, Hà Đông, Hà Nội',
-           'Thôn Đông, Gia Lâm, Hà Nội',
-           'Phố Trần Phú, Bắc Ninh'])
-        [1 + ((g.i - 1) % 8)]
-FROM generate_series(1, 2000) AS g(i);
+    (ARRAY['090', '091', '093', '096', '097', '098', '035', '038', '086'])[b.pfx_idx] || lpad(b.phone_tail::text, 7, '0'),
+    'Số ' || (10 + ((b.i * 17) % 240))::text || ' ' ||
+    (ARRAY[
+        'Phố Huế, Hai Bà Trưng, Hà Nội',
+        'Đường Cầu Giấy, Cầu Giấy, Hà Nội',
+        'Phố Thái Hà, Đống Đa, Hà Nội',
+        'Đường Nguyễn Trãi, Thanh Xuân, Hà Nội',
+        'Phố Kim Mã, Ba Đình, Hà Nội',
+        'Đường Lạc Long Quân, Tây Hồ, Hà Nội',
+        'Đường Nguyễn Văn Cừ, Long Biên, Hà Nội',
+        'Đường Trần Phú, Hà Đông, Hà Nội',
+        'Phố Bạch Mai, Hai Bà Trưng, Hà Nội',
+        'Đường Giải Phóng, Hoàng Mai, Hà Nội',
+        'Đường Xuân Thủy, Cầu Giấy, Hà Nội',
+        'Phố Xã Đàn, Đống Đa, Hà Nội',
+        'Đường Phạm Văn Đồng, Bắc Từ Liêm, Hà Nội',
+        'Đường Lê Đức Thọ, Nam Từ Liêm, Hà Nội',
+        'Đường Lê Lợi, Ngô Quyền, Hải Phòng',
+        'Phố Trần Hưng Đạo, TP. Bắc Ninh'
+    ])[b.addr_idx]
+FROM bn_gen b;
 
 
--- 6. THE_BHYT: tạo 1.200 thẻ giả lập; có thẻ còn hạn và thẻ hết hạn.
+-- 6. THE_BHYT: cấp ngẫu nhiên cho ~68% bệnh nhân trải đều cả 200 hồ sơ (80%/95%/100%, ~12% hết hạn).
 
 INSERT INTO the_bhyt
-
-       (benh_nhan_id, ma_bhyt, muc_huong, tu_ngay, den_ngay, is_active)
-
+    (benh_nhan_id, ma_bhyt, muc_huong, tu_ngay, den_ngay, is_active)
 SELECT
-
-       g.i,
-
-       (CASE WHEN g.i % 2 = 0 THEN 'AB' ELSE 'CD' END) || lpad(g.i::text, 13, '0'),
-
-       CASE WHEN g.i % 4 = 0 THEN 100.00
-
-            WHEN g.i % 4 = 1 THEN 80.00
-
-            WHEN g.i % 4 = 2 THEN 95.00
-
-            ELSE 80.00 END,
-
-       CURRENT_DATE - 365,
-
-       CASE WHEN g.i % 5 = 0 THEN CURRENT_DATE - 30
-            ELSE CURRENT_DATE + 365 END,
-
-       TRUE
-
-FROM generate_series(1, 1200) AS g(i);
+    bn.benh_nhan_id,
+    (CASE WHEN bn.benh_nhan_id % 2 = 0 THEN 'DN4' ELSE 'GD4' END) || lpad((100000000000 + bn.benh_nhan_id * 7919)::text, 12, '0'),
+    CASE
+        WHEN r_cov < 0.25 THEN 100.00
+        WHEN r_cov < 0.55 THEN 95.00
+        ELSE 80.00
+    END,
+    CURRENT_DATE - 365,
+    CASE WHEN r_exp < 0.12 THEN CURRENT_DATE - (15 + (bn.benh_nhan_id % 45))::INT
+         ELSE CURRENT_DATE + (180 + (bn.benh_nhan_id % 240))::INT
+    END,
+    TRUE
+FROM (
+    SELECT benh_nhan_id, random() AS r_has, random() AS r_cov, random() AS r_exp
+    FROM benh_nhan
+) bn
+WHERE bn.r_has < 0.68;
 -- 7. NHA_CUNG_CAP
 
 INSERT INTO nha_cung_cap

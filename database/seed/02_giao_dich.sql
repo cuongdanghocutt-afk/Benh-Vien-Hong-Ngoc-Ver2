@@ -1,18 +1,10 @@
 -- ============================================================================
--- DT01 – Quản lý bệnh viện: Dữ liệu mẫu giao dịch quy mô lớn (Tuần 3 – TV5)
--- Bảng: phieu_nhap_kho, lo_thuoc, chi_tiet_phieu_nhap, lich_truc,
---       lich_hen (>= 100.000 bản ghi), ca_kham (>= 10.000 bản ghi),
---       chi_tiet_chi_dinh, don_thuoc, chi_tiet_don_thuoc,
---       chi_tiet_xuat_lo, hoa_don.
--- Yêu cầu tiên quyết: đã chạy migration V1 (+ V2..V7 nếu có) và 01_danh_muc.sql
--- Lưu ý thiết kế:
---   * Truy vấn động danh mục hiện có (không gán cứng ID), chạy lại an toàn.
---   * Giữ nguyên các thuốc tồn ít (<= 20) / chỉ còn lô hết hạn do TV2 tạo (BR03/BR04).
---   * Phân bố bệnh nhân lệch (có nhóm tái khám nhiều lần) để Q08 có ý nghĩa.
---   * Thứ tự hợp lệ với mọi trigger V2–V7:
---       ca_kham DANG_KHAM -> chi_tiet_chi_dinh & don_thuoc (CHO_XUAT)
---       -> chi_tiet_don_thuoc (BR03 <= tồn khả dụng) -> chi_tiet_xuat_lo (FEFO)
---       -> don_thuoc DA_XUAT (BR05) -> ca_kham HOAN_THANH (BR02) -> hoa_don (BR07/BR14).
+-- Bệnh Viện Hồng Ngọc Ver2 — Dữ liệu mẫu giao dịch tự nhiên (200 bệnh nhân)
+-- Thiết kế phân bố đều & trực quan:
+--   * Mỗi bệnh nhân (200/200) có từ 1 đến 6 ca khám (KHÔNG ai 0 ca, KHÔNG ai 47 ca).
+--   * Doanh thu 12 tháng có biến thiên theo mùa tự nhiên giúp biểu đồ trực quan rõ nét.
+--   * Tồn kho lô thuốc thực tế (1.500–2.500/lô), giữ nguyên 4 lô cảnh báo FEFO đặc biệt.
+--   * Tuân thủ đầy đủ mọi trigger BR02, BR03, BR04, BR05, BR07, BR14, BR15.
 -- ============================================================================
 
 BEGIN;
@@ -132,14 +124,16 @@ DECLARE
     v_cnt_xl            BIGINT;
     v_cnt_hd            BIGINT;
 BEGIN
-    -- Đảm bảo chạy lại được (idempotent)
-    IF EXISTS (SELECT 1 FROM ca_kham WHERE ma_ca_kham LIKE 'CK-SEED-%') THEN
+    IF EXISTS (SELECT 1 FROM ca_kham WHERE ma_ca_kham LIKE 'CK-HN-%') THEN
         RAISE NOTICE 'Dữ liệu mẫu giao dịch (02_giao_dich.sql) đã tồn tại, bỏ qua.';
         RETURN;
     END IF;
 
+    -- Seed ngẫu nhiên ổn định để dữ liệu tự nhiên và tái lập được
+    PERFORM setseed(0.2026);
+
     -- =========================================================================
-    -- 1. ĐỌC DANH MỤC HIỆN CÓ TỪ 01_danh_muc.sql
+    -- 1. ĐỌC DANH MỤC TỪ 01_danh_muc.sql
     -- =========================================================================
     SELECT khoa_phong_id INTO v_khoa_fallback_id
       FROM khoa_phong WHERE is_active = TRUE ORDER BY khoa_phong_id LIMIT 1;
@@ -200,10 +194,9 @@ BEGIN
     v_n_ncc := COALESCE(array_length(v_ncc_ids, 1), 0);
 
     IF v_n_bs = 0 OR v_n_bn = 0 OR v_n_ncc = 0 THEN
-        RAISE EXCEPTION 'Thiếu dữ liệu danh mục (nhan_vien/benh_nhan/nha_cung_cap). Hãy chạy 01_danh_muc.sql trước.';
+        RAISE EXCEPTION 'Thiếu dữ liệu danh mục. Hãy chạy 01_danh_muc.sql trước.';
     END IF;
 
-    -- Chọn 1 bác sĩ riêng có lịch trực tuần hiện tại nhưng 0 lịch hẹn (phục vụ Q17)
     IF v_n_bs >= 2 THEN
         v_idle_bac_si_id := v_bac_si_ids[v_n_bs];
     ELSE
@@ -211,25 +204,21 @@ BEGIN
     END IF;
 
     -- =========================================================================
-    -- 2. PHIẾU NHẬP KHO (36 phiếu trong 12 tháng), LÔ THUỐC & CHI TIẾT NHẬP
-    --    Giữ nguyên thuốc tồn ít (<= 20) và thuốc chỉ có lô hết hạn do TV2 tạo!
+    -- 2. PHIẾU NHẬP KHO (24 phiếu) & LÔ THUỐC FEFO THỰC TẾ (1.500–2.500/lô)
     -- =========================================================================
-    FOR v_i IN 1..36 LOOP
+    FOR v_i IN 1..24 LOOP
         INSERT INTO phieu_nhap_kho (ma_phieu_nhap, nha_cung_cap_id, nguoi_nhap_id, ngay_nhap, ghi_chu)
         VALUES (
-            'PNK-SEED-' || LPAD(v_i::TEXT, 4, '0'),
+            'PNK-HN-' || LPAD(v_i::TEXT, 4, '0'),
             v_ncc_ids[1 + ((v_i - 1) % v_n_ncc)],
             v_duoc_si_ids[1 + ((v_i - 1) % v_n_ds)],
-            (CURRENT_DATE - ((36 - v_i) * 10))::TIMESTAMPTZ + INTERVAL '8 hours 30 minutes',
+            (CURRENT_DATE - ((24 - v_i) * 15))::TIMESTAMPTZ + INTERVAL '8 hours 30 minutes',
             'Nhập kho dược phẩm định kỳ đợt ' || v_i
         )
         RETURNING phieu_nhap_id INTO v_pn_id;
-
         v_phieu_nhap_ids := array_append(v_phieu_nhap_ids, v_pn_id);
     END LOOP;
 
-    -- Bổ sung 2 lô lớn (300.000 + 500.000) cho các thuốc bình thường
-    -- (bỏ qua thuốc chỉ có lô hết hạn hoặc tổng tồn còn hạn <= 20 để bảo toàn ca test BR03/BR04)
     v_i := 0;
     FOR v_thuoc_rec IN
         SELECT t.thuoc_id, t.gia_ban
@@ -248,48 +237,45 @@ BEGIN
     LOOP
         v_i := v_i + 1;
 
-        -- Lô A: hạn gần hơn (một số lô hết hạn trong 20-28 ngày tới phục vụ Q14)
         INSERT INTO lo_thuoc (thuoc_id, so_lo, ngay_san_xuat, han_su_dung, so_luong_ton)
         VALUES (
             v_thuoc_rec.thuoc_id,
-            'LO-SEED-' || LPAD(v_thuoc_rec.thuoc_id::TEXT, 4, '0') || '-A',
-            CURRENT_DATE - 180,
-            CASE WHEN v_i % 4 = 0 THEN CURRENT_DATE + 20 + (v_i % 8)
+            'LO-HN-' || LPAD(v_thuoc_rec.thuoc_id::TEXT, 3, '0') || '-A',
+            CURRENT_DATE - 160,
+            CASE WHEN v_i % 4 = 0 THEN CURRENT_DATE + 22 + (v_i % 12)
                  ELSE CURRENT_DATE + 150 + (v_i % 90)
             END,
-            300000
+            1500 + (v_i * 120)
         )
         RETURNING lo_thuoc_id INTO v_lo_id;
 
         INSERT INTO chi_tiet_phieu_nhap (phieu_nhap_id, lo_thuoc_id, so_luong_nhap, gia_nhap)
         VALUES (
-            v_phieu_nhap_ids[1 + ((v_i - 1) % 18)],
+            v_phieu_nhap_ids[1 + ((v_i - 1) % 12)],
             v_lo_id,
-            300000,
+            1500 + (v_i * 120),
             ROUND(v_thuoc_rec.gia_ban * 0.72, 2)
         );
 
-        -- Lô B: hạn xa hơn (dự phòng FEFO)
         INSERT INTO lo_thuoc (thuoc_id, so_lo, ngay_san_xuat, han_su_dung, so_luong_ton)
         VALUES (
             v_thuoc_rec.thuoc_id,
-            'LO-SEED-' || LPAD(v_thuoc_rec.thuoc_id::TEXT, 4, '0') || '-B',
-            CURRENT_DATE - 45,
-            CURRENT_DATE + 420 + (v_i % 180),
-            500000
+            'LO-HN-' || LPAD(v_thuoc_rec.thuoc_id::TEXT, 3, '0') || '-B',
+            CURRENT_DATE - 40,
+            CURRENT_DATE + 420 + (v_i % 160),
+            2500 + (v_i * 150)
         )
         RETURNING lo_thuoc_id INTO v_lo_id;
 
         INSERT INTO chi_tiet_phieu_nhap (phieu_nhap_id, lo_thuoc_id, so_luong_nhap, gia_nhap)
         VALUES (
-            v_phieu_nhap_ids[19 + ((v_i - 1) % 18)],
+            v_phieu_nhap_ids[13 + ((v_i - 1) % 12)],
             v_lo_id,
-            500000,
+            2500 + (v_i * 150),
             ROUND(v_thuoc_rec.gia_ban * 0.75, 2)
         );
     END LOOP;
 
-    -- Danh sách thuốc có tồn dồi dào (>= 100.000) để kê 10.000+ đơn không bao giờ vi phạm BR03
     SELECT COALESCE(ARRAY_AGG(thuoc_id ORDER BY thuoc_id), ARRAY[]::BIGINT[])
       INTO v_thuoc_san_sang
       FROM (
@@ -299,23 +285,21 @@ BEGIN
            WHERE t.is_active = TRUE
              AND l.han_su_dung > CURRENT_DATE
            GROUP BY l.thuoc_id
-          HAVING SUM(l.so_luong_ton) >= 100000
+          HAVING SUM(l.so_luong_ton) >= 500
       ) s;
     v_n_thuoc_ok := COALESCE(array_length(v_thuoc_san_sang, 1), 0);
 
     -- =========================================================================
-    -- 3. LỊCH TRỰC (tuần hiện tại + 24 tuần gần nhất)
+    -- 3. LỊCH TRỰC (tuần hiện tại + 12 tuần gần nhất)
     -- =========================================================================
     FOR v_i IN 1..v_n_bs LOOP
         v_bs_id := v_bac_si_ids[v_i];
         SELECT khoa_phong_id INTO v_bs_khoa_id FROM nhan_vien WHERE nhan_vien_id = v_bs_id;
 
-        -- 3 ca trực trong tuần hiện tại (bao gồm cả v_idle_bac_si_id cho Q17)
         FOR v_j IN 0..2 LOOP
             INSERT INTO lich_truc (nhan_vien_id, khoa_phong_id, ngay_truc, ca_truc, phong_kham)
             VALUES (
-                v_bs_id,
-                v_bs_khoa_id,
+                v_bs_id, v_bs_khoa_id,
                 v_week_start + ((v_i + v_j * 2) % 6),
                 v_ca_arr[1 + ((v_i + v_j) % 2)],
                 'Phòng khám ' || LPAD((100 + v_i)::TEXT, 3, '0')
@@ -323,12 +307,10 @@ BEGIN
             ON CONFLICT (nhan_vien_id, ngay_truc, ca_truc) DO NOTHING;
         END LOOP;
 
-        -- Trực quá khứ 24 tuần
-        FOR v_j IN 1..24 LOOP
+        FOR v_j IN 1..12 LOOP
             INSERT INTO lich_truc (nhan_vien_id, khoa_phong_id, ngay_truc, ca_truc, phong_kham)
             VALUES (
-                v_bs_id,
-                v_bs_khoa_id,
+                v_bs_id, v_bs_khoa_id,
                 v_week_start - (v_j * 7) + (v_i % 5),
                 v_ca_arr[1 + ((v_i + v_j) % 3)],
                 'Phòng khám ' || LPAD((100 + v_i)::TEXT, 3, '0')
@@ -338,38 +320,107 @@ BEGIN
     END LOOP;
 
     -- =========================================================================
-    -- 4. LỊCH HẸN: 105.000 BẢN GHI (bảng >= 100.000 bản ghi đo hiệu năng)
-    --    Sinh theo tập hợp (set-based), phân bố bệnh nhân lệch (có tái khám).
+    -- 4. LỊCH HẸN & CA KHÁM TRẢI ĐỀU 200 BỆNH NHÂN (1–6 CA/NGƯỜI)
+    --    Phân bổ 12 tháng theo trọng số mùa tự nhiên để biểu đồ có sóng lên xuống đẹp.
     -- =========================================================================
-    WITH raw_lh AS (
+    CREATE TEMP TABLE tmp_month_cdf (
+        m_offset INT PRIMARY KEY,
+        cdf_lo   DOUBLE PRECISION NOT NULL,
+        cdf_hi   DOUBLE PRECISION NOT NULL
+    ) ON COMMIT DROP;
+
+    -- Trọng số 12 tháng (từ 11 tháng trước đến tháng hiện tại): tạo sóng mùa rõ rệt (tỉ lệ max/min ~2.8x)
+    WITH weights(m_offset, w) AS (
+        VALUES
+            (11, 0.55), (10, 0.78), (9, 0.62), (8, 1.05),
+            (7,  0.88), (6,  1.28), (5, 0.96), (4, 1.48),
+            (3,  1.15), (2,  1.62), (1, 1.32), (0, 1.54)
+    ),
+    norm AS (
         SELECT
-            g AS seq,
-            (CURRENT_DATE - (((105000 - g) * 360) / 105000))::DATE AS ngay_kham,
-            v_ca_arr[1 + ((g - 1) % 3)] AS ca_kham,
-            -- Phân bố bệnh nhân lệch: 45% rơi vào nhóm 15% BN mạn tính (tái khám nhiều cho Q08)
+            m_offset,
+            SUM(w) OVER (ORDER BY m_offset DESC) - w AS cum_lo,
+            SUM(w) OVER (ORDER BY m_offset DESC) AS cum_hi,
+            SUM(w) OVER () AS total_w
+        FROM weights
+    )
+    INSERT INTO tmp_month_cdf (m_offset, cdf_lo, cdf_hi)
+    SELECT m_offset, cum_lo / total_w, cum_hi / total_w FROM norm;
+
+    -- Mỗi bệnh nhân có 1..6 ca khám hợp lệ (trung bình ~2.9 ca/BN -> ~580 ca khám)
+    WITH bn_quota AS (
+        SELECT
+            bn.benh_nhan_id,
             CASE
-                WHEN (g % 20) < 9  THEN v_benh_nhan_ids[1 + ((g * 7) % GREATEST(1, (v_n_bn * 15) / 100))]
-                WHEN (g % 20) < 16 THEN v_benh_nhan_ids[1 + ((v_n_bn * 15) / 100)
-                                                        + ((g * 13) % GREATEST(1, (v_n_bn * 35) / 100))]
-                ELSE                    v_benh_nhan_ids[1 + ((g * 17) % v_n_bn)]
-            END AS benh_nhan_id
-        FROM generate_series(1, 105000) AS g
+                WHEN r < 0.16 THEN 1
+                WHEN r < 0.44 THEN 2
+                WHEN r < 0.72 THEN 3
+                WHEN r < 0.88 THEN 4
+                WHEN r < 0.96 THEN 5
+                ELSE 6
+            END AS visit_cnt
+        FROM (
+            SELECT benh_nhan_id, random() AS r FROM benh_nhan
+        ) bn
+    ),
+    active_visits AS (
+        SELECT
+            q.benh_nhan_id,
+            FALSE AS is_cancelled,
+            random() AS r_month,
+            random() AS r_day,
+            random() AS r_bs,
+            random() AS r_ca
+        FROM bn_quota q
+        CROSS JOIN LATERAL generate_series(1, q.visit_cnt) AS gs
+    ),
+    cancelled_visits AS (
+        SELECT
+            bn.benh_nhan_id,
+            TRUE AS is_cancelled,
+            random() AS r_month,
+            random() AS r_day,
+            random() AS r_bs,
+            random() AS r_ca
+        FROM benh_nhan bn
+        WHERE random() < 0.42
+    ),
+    all_visits AS (
+        SELECT * FROM active_visits
+        UNION ALL
+        SELECT * FROM cancelled_visits
+    ),
+    dated_visits AS (
+        SELECT
+            ROW_NUMBER() OVER () AS seq,
+            av.benh_nhan_id,
+            av.is_cancelled,
+            LEAST(
+                CURRENT_DATE,
+                (date_trunc('month', CURRENT_DATE) - (mc.m_offset || ' months')::INTERVAL)::DATE
+                + floor(av.r_day * (CASE WHEN mc.m_offset = 0 THEN GREATEST(1, EXTRACT(DAY FROM CURRENT_DATE)::INT - 1) ELSE 27 END))::INT
+            ) AS ngay_kham,
+            v_ca_arr[1 + floor(av.r_ca * 3)::INT] AS ca_kham,
+            av.r_bs
+        FROM all_visits av
+        JOIN tmp_month_cdf mc
+          ON av.r_month >= mc.cdf_lo AND av.r_month < mc.cdf_hi
     ),
     assigned_lh AS (
         SELECT
-            r.seq,
-            r.benh_nhan_id,
-            r.ngay_kham,
-            r.ca_kham,
-            -- Tránh gán lịch hẹn trong tuần hiện tại cho v_idle_bac_si_id (phục vụ Q17)
+            d.seq,
+            d.benh_nhan_id,
+            d.is_cancelled,
+            d.ngay_kham,
+            d.ca_kham,
             CASE
                 WHEN v_idle_bac_si_id IS NOT NULL
-                     AND r.ngay_kham >= v_week_start
-                     AND r.ngay_kham < v_week_start + 7
-                THEN v_bac_si_ids[1 + ((r.seq - 1) % (v_n_bs - 1))]
-                ELSE v_bac_si_ids[1 + ((r.seq - 1) % v_n_bs)]
+                     AND d.ngay_kham >= v_week_start
+                     AND d.ngay_kham < v_week_start + 7
+                THEN v_bac_si_ids[1 + floor(d.r_bs * (v_n_bs - 1))::INT]
+                ELSE v_bac_si_ids[1 + floor(d.r_bs * v_n_bs)::INT]
             END AS bac_si_id
-        FROM raw_lh r
+        FROM dated_visits d
     ),
     numbered_lh AS (
         SELECT
@@ -380,12 +431,11 @@ BEGIN
             a.ngay_kham,
             a.ca_kham,
             ROW_NUMBER() OVER (PARTITION BY a.bac_si_id, a.ngay_kham, a.ca_kham ORDER BY a.seq)::INT AS so_thu_tu,
-            -- Tỉ lệ hủy khác nhau theo bác sĩ (~12-18%) để Q20 đa dạng
             CASE
-                WHEN ((a.seq + (a.bac_si_id::INT * 3)) % (6 + (a.bac_si_id::INT % 4)) = 0) THEN 'DA_HUY'
-                WHEN a.ngay_kham < CURRENT_DATE - 3 THEN 'HOAN_THANH'
-                WHEN a.ngay_kham < CURRENT_DATE     THEN 'DANG_KHAM'
-                ELSE 'CHO_KHAM'
+                WHEN a.is_cancelled THEN 'DA_HUY'
+                WHEN a.ngay_kham >= CURRENT_DATE - 1 THEN 'CHO_KHAM'
+                WHEN a.ngay_kham >= CURRENT_DATE - 4 THEN 'DANG_KHAM'
+                ELSE 'HOAN_THANH'
             END AS trang_thai
         FROM assigned_lh a
         JOIN nhan_vien nv ON nv.nhan_vien_id = a.bac_si_id
@@ -411,9 +461,7 @@ BEGIN
     GET DIAGNOSTICS v_cnt_lh = ROW_COUNT;
 
     -- =========================================================================
-    -- 5. CA KHÁM: 12.000 BẢN GHI (>= 10.000), RẢI ĐỀU 12 THÁNG & CÓ TÁI KHÁM
-    --    Chèn trạng thái DANG_KHAM trước (để thỏa trigger BR02 khi chèn CLS/đơn thuốc),
-    --    sau đó mới chuyển các ca đã xong sang HOAN_THANH.
+    -- 5. CA KHÁM: TẠO CHO 100% LỊCH HẸN KHÔNG HỦY (200/200 BN đều có 1–6 ca)
     -- =========================================================================
     CREATE TEMP TABLE tmp_seed_ca_kham (
         seq             INT PRIMARY KEY,
@@ -428,64 +476,29 @@ BEGIN
         target_status   VARCHAR(20) NOT NULL
     ) ON COMMIT DROP;
 
-    -- Lấy đều 12.000 lịch hẹn không hủy trên toàn bộ 12 tháng
-    WITH valid_lh AS (
-        SELECT
-            lh.lich_hen_id,
-            lh.benh_nhan_id,
-            lh.bac_si_id,
-            lh.khoa_phong_id,
-            lh.ngay_kham,
-            lh.ca_kham,
-            lh.so_thu_tu,
-            lh.trang_thai AS target_status,
-            ROW_NUMBER() OVER (ORDER BY lh.ngay_kham, lh.lich_hen_id) AS rn,
-            COUNT(*) OVER () AS total_valid
-        FROM lich_hen lh
-        WHERE lh.trang_thai <> 'DA_HUY'
-    ),
-    sampled_lh AS (
-        SELECT
-            ROW_NUMBER() OVER (ORDER BY rn)::INT AS seq,
-            lich_hen_id,
-            benh_nhan_id,
-            bac_si_id,
-            khoa_phong_id,
-            ngay_kham,
-            ca_kham,
-            so_thu_tu,
-            target_status
-        FROM valid_lh
-        WHERE ((rn * 12000) / total_valid) > (((rn - 1) * 12000) / total_valid)
-        LIMIT 12000
-    )
     INSERT INTO tmp_seed_ca_kham (
         seq, lich_hen_id, benh_nhan_id, bac_si_id, khoa_phong_id,
         ngay_kham, thoi_gian_kham, tien_kham, target_status
     )
     SELECT
-        s.seq,
-        s.lich_hen_id,
-        s.benh_nhan_id,
-        s.bac_si_id,
-        s.khoa_phong_id,
-        s.ngay_kham,
-        s.ngay_kham::TIMESTAMPTZ
-            + CASE s.ca_kham
+        ROW_NUMBER() OVER (ORDER BY lh.ngay_kham, lh.lich_hen_id)::INT AS seq,
+        lh.lich_hen_id,
+        lh.benh_nhan_id,
+        lh.bac_si_id,
+        lh.khoa_phong_id,
+        lh.ngay_kham,
+        lh.ngay_kham::TIMESTAMPTZ
+            + CASE lh.ca_kham
                 WHEN 'SANG'  THEN INTERVAL '8 hours'
                 WHEN 'CHIEU' THEN INTERVAL '13 hours 30 minutes'
                 ELSE              INTERVAL '18 hours'
               END
-            + ((LEAST(s.so_thu_tu, 180) * 2) || ' minutes')::INTERVAL,
-        (150000 + ((s.seq % 4) * 50000))::NUMERIC(12,2),
-        CASE
-            WHEN s.target_status = 'HOAN_THANH' AND s.seq <= 10800 THEN 'HOAN_THANH'
-            WHEN s.seq <= 11400 THEN 'DANG_KHAM'
-            ELSE 'CHO_KHAM'
-        END
-    FROM sampled_lh s;
+            + ((LEAST(lh.so_thu_tu, 120) * 5) || ' minutes')::INTERVAL,
+        (ARRAY[150000, 200000, 250000, 300000])[1 + floor(random() * 4)::INT]::NUMERIC(12,2),
+        lh.trang_thai
+    FROM lich_hen lh
+    WHERE lh.trang_thai <> 'DA_HUY';
 
-    -- Chèn 12.000 ca_kham (ca sẽ có CLS/đơn thuốc đặt DANG_KHAM trước cho BR02)
     WITH inserted_ck AS (
         INSERT INTO ca_kham (
             ma_ca_kham, benh_nhan_id, bac_si_id, khoa_phong_id, lich_hen_id,
@@ -493,17 +506,17 @@ BEGIN
             tien_kham, trang_thai, ly_do_huy
         )
         SELECT
-            'CK-SEED-' || LPAD(t.seq::TEXT, 6, '0'),
+            'CK-HN-' || LPAD(t.seq::TEXT, 5, '0'),
             t.benh_nhan_id,
             t.bac_si_id,
             t.khoa_phong_id,
             t.lich_hen_id,
             t.thoi_gian_kham,
             CASE WHEN t.target_status = 'CHO_KHAM' THEN NULL
-                 ELSE v_trieu_chung[1 + (t.seq % array_length(v_trieu_chung, 1))]
+                 ELSE v_trieu_chung[1 + ((t.seq + t.benh_nhan_id::INT) % array_length(v_trieu_chung, 1))]
             END,
             CASE WHEN t.target_status = 'CHO_KHAM' THEN NULL
-                 ELSE v_chan_doan[1 + (t.seq % array_length(v_chan_doan, 1))]
+                 ELSE v_chan_doan[1 + ((t.seq + t.benh_nhan_id::INT) % array_length(v_chan_doan, 1))]
             END,
             NULL,
             t.tien_kham,
@@ -521,7 +534,7 @@ BEGIN
     SELECT COUNT(*) INTO v_cnt_ck FROM tmp_seed_ca_kham;
 
     -- =========================================================================
-    -- 6. CHI TIẾT CHỈ ĐỊNH CẬN LÂM SÀNG (~16.500 dòng, chèn lúc ca DANG_KHAM)
+    -- 6. CHỈ ĐỊNH CẬN LÂM SÀNG (CLS)
     -- =========================================================================
     IF v_n_dv > 0 THEN
         INSERT INTO chi_tiet_chi_dinh (
@@ -551,14 +564,14 @@ BEGIN
         CROSS JOIN LATERAL (
             SELECT
                 s.slot,
-                v_dich_vu_ids[1 + ((t.seq + s.slot - 1) % v_n_dv)] AS dv_id,
+                v_dich_vu_ids[1 + ((t.seq * 3 + s.slot - 1) % v_n_dv)] AS dv_id,
                 CASE
                     WHEN t.target_status = 'HOAN_THANH' THEN
-                        CASE WHEN (t.seq % 25 = 0 AND s.slot = 2) THEN 'DA_HUY' ELSE 'CO_KET_QUA' END
+                        CASE WHEN (t.seq % 23 = 0 AND s.slot = 2) THEN 'DA_HUY' ELSE 'CO_KET_QUA' END
                     ELSE
                         CASE WHEN s.slot = 1 THEN 'CO_KET_QUA' ELSE 'CHO_THUC_HIEN' END
                 END AS tt_cd
-            FROM generate_series(1, 1 + (t.seq % LEAST(2, v_n_dv))) AS s(slot)
+            FROM generate_series(1, 1 + (t.seq % LEAST(3, v_n_dv))) AS s(slot)
         ) x
         JOIN dich_vu_cls dv ON dv.dich_vu_cls_id = x.dv_id
         WHERE t.target_status IN ('HOAN_THANH', 'DANG_KHAM')
@@ -571,9 +584,7 @@ BEGIN
     END IF;
 
     -- =========================================================================
-    -- 7. ĐƠN THUỐC (~9.100 đơn), CHI TIẾT ĐƠN THUỐC (~22.000 dòng) & XUẤT LÔ FEFO
-    --    Tạo đơn CHO_XUAT -> chèn chi tiết (qua trigger BR03) -> xuất lô FEFO
-    --    -> cập nhật DA_XUAT/DA_HUY (thỏa trigger BR05).
+    -- 7. ĐƠN THUỐC, CHI TIẾT ĐƠN & XUẤT LÔ FEFO
     -- =========================================================================
     v_cnt_dt   := 0;
     v_cnt_ctdt := 0;
@@ -601,21 +612,20 @@ BEGIN
             t.thoi_gian_kham,
             CASE
                 WHEN t.target_status = 'HOAN_THANH' THEN
-                    CASE WHEN t.seq % 35 = 0 THEN 'DA_HUY' ELSE 'DA_XUAT' END
+                    CASE WHEN t.seq % 28 = 0 THEN 'DA_HUY' ELSE 'DA_XUAT' END
                 ELSE 'CHO_XUAT'
             END
         FROM tmp_seed_ca_kham t
         WHERE t.target_status IN ('HOAN_THANH', 'DANG_KHAM')
           AND (t.seq % 5 <> 0);
 
-        -- 7a. Chèn đơn thuốc ở trạng thái CHO_XUAT trước
         WITH inserted_dt AS (
             INSERT INTO don_thuoc (
                 ma_don_thuoc, ca_kham_id, bac_si_id, duoc_si_xuat_id,
                 ngay_ke, thoi_gian_xuat, loi_dan, trang_thai, ly_do_huy
             )
             SELECT
-                'DT-SEED-' || LPAD(d.dt_seq::TEXT, 6, '0'),
+                'DT-HN-' || LPAD(d.dt_seq::TEXT, 5, '0'),
                 d.ca_kham_id,
                 d.bac_si_id,
                 NULL,
@@ -635,7 +645,6 @@ BEGIN
 
         SELECT COUNT(*) INTO v_cnt_dt FROM tmp_seed_don_thuoc;
 
-        -- 7b. Chèn chi tiết đơn thuốc (1-3 thuốc/đơn, số lượng 5..14, tổng << tồn khả dụng 800k)
         INSERT INTO chi_tiet_don_thuoc (
             don_thuoc_id, thuoc_id, so_luong, don_gia,
             lieu_dung, so_ngay_dung, cach_dung
@@ -643,10 +652,10 @@ BEGIN
         SELECT
             d.don_thuoc_id,
             th.thuoc_id,
-            5 + ((d.dt_seq + s.slot) % 10),
+            4 + ((d.dt_seq + s.slot) % 8),
             th.gia_ban,
             v_lieu_dung[1 + ((d.dt_seq + s.slot) % array_length(v_lieu_dung, 1))],
-            5 + ((d.dt_seq + s.slot) % 6),
+            5 + ((d.dt_seq + s.slot) % 5),
             v_cach_dung[1 + ((d.dt_seq + s.slot) % array_length(v_cach_dung, 1))]
         FROM tmp_seed_don_thuoc d
         CROSS JOIN LATERAL (
@@ -660,14 +669,13 @@ BEGIN
 
         GET DIAGNOSTICS v_cnt_ctdt = ROW_COUNT;
 
-        -- 7c. Phân bổ xuất lô FEFO (lô hạn gần nhất còn hạn, tồn >= 100.000) cho các đơn DA_XUAT
         WITH fefo_lo AS (
             SELECT DISTINCT ON (l.thuoc_id)
                 l.thuoc_id,
                 l.lo_thuoc_id
             FROM lo_thuoc l
             WHERE l.han_su_dung > CURRENT_DATE
-              AND l.so_luong_ton >= 100000
+              AND l.so_luong_ton >= 500
             ORDER BY l.thuoc_id, l.han_su_dung ASC, l.lo_thuoc_id ASC
         ),
         xuat_rows AS (
@@ -697,7 +705,6 @@ BEGIN
           JOIN chi_tiet_don_thuoc ct ON ct.chi_tiet_dt_id = xl.chi_tiet_dt_id
           JOIN tmp_seed_don_thuoc d ON d.don_thuoc_id = ct.don_thuoc_id;
 
-        -- 7d. Chuyển trạng thái đơn sang DA_XUAT / DA_HUY sau khi đã hoàn tất chi tiết
         UPDATE don_thuoc dt
            SET trang_thai = 'DA_XUAT',
                duoc_si_xuat_id = d.duoc_si_id,
@@ -715,7 +722,7 @@ BEGIN
     END IF;
 
     -- =========================================================================
-    -- 8. CHUYỂN CÁC CA KHÁM ĐÃ HOÀN TẤT SANG HOAN_THANH
+    -- 8. HOÀN TẤT CA KHÁM
     -- =========================================================================
     UPDATE ca_kham ck
        SET trang_thai = 'HOAN_THANH',
@@ -725,7 +732,7 @@ BEGIN
        AND t.target_status = 'HOAN_THANH';
 
     -- =========================================================================
-    -- 9. HÓA ĐƠN VIỆN PHÍ (~10.800 dòng, đúng công thức BR07 & duy nhất BR14)
+    -- 9. HÓA ĐƠN VIỆN PHÍ (BR07 & BR14)
     -- =========================================================================
     WITH cls_sum AS (
         SELECT
@@ -785,7 +792,7 @@ BEGIN
         trang_thai, ngay_lap, ngay_thanh_toan, ly_do_huy
     )
     SELECT
-        'HD-SEED-' || LPAD(h.hd_seq::TEXT, 6, '0'),
+        'HD-HN-' || LPAD(h.hd_seq::TEXT, 5, '0'),
         h.ca_kham_id,
         h.thu_ngan_id,
         h.tien_kham,
@@ -794,24 +801,24 @@ BEGIN
         h.bhyt_chi_tra,
         (h.tien_kham + h.tien_cls + h.tien_thuoc - h.bhyt_chi_tra)::NUMERIC(12,2),
         CASE
-            WHEN h.hd_seq % 45 = 0 THEN 'DA_HUY'
-            WHEN h.hd_seq % 20 = 0 THEN 'CHO_THANH_TOAN'
+            WHEN h.hd_seq % 35 = 0 THEN 'DA_HUY'
+            WHEN h.hd_seq % 18 = 0 THEN 'CHO_THANH_TOAN'
             ELSE 'DA_THANH_TOAN'
         END,
         h.thoi_gian_kham + INTERVAL '45 minutes',
         CASE
-            WHEN h.hd_seq % 45 = 0 OR h.hd_seq % 20 = 0 THEN NULL
+            WHEN h.hd_seq % 35 = 0 OR h.hd_seq % 18 = 0 THEN NULL
             ELSE h.thoi_gian_kham + INTERVAL '55 minutes'
         END,
         CASE
-            WHEN h.hd_seq % 45 = 0 THEN 'Lập lại hóa đơn do cập nhật thông tin thẻ BHYT'
+            WHEN h.hd_seq % 35 = 0 THEN 'Lập lại hóa đơn do cập nhật thông tin thẻ BHYT'
             ELSE NULL
         END
     FROM hoa_don_calc h;
 
     GET DIAGNOSTICS v_cnt_hd = ROW_COUNT;
 
-    RAISE NOTICE 'Đã sinh dữ liệu mẫu giao dịch Tuần 3: % lịch hẹn, % ca khám, % chỉ định CLS, % đơn thuốc (% chi tiết, % xuất lô), % hóa đơn.',
+    RAISE NOTICE 'Đã sinh dữ liệu mẫu Bệnh Viện Hồng Ngọc Ver2 (200 BN): % lịch hẹn, % ca khám, % CLS, % đơn thuốc (% chi tiết, % xuất lô), % hóa đơn.',
         v_cnt_lh, v_cnt_ck, v_cnt_cd, v_cnt_dt, v_cnt_ctdt, v_cnt_xl, v_cnt_hd;
 END $$;
 

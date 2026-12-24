@@ -12,6 +12,7 @@
     pharmacyFilter: 'ALL',
     billingStatus: 'ALL',
     thuocList: [],
+    tiepNhanOptions: null,
     auth: loadAuth(),
   };
 
@@ -93,11 +94,11 @@
     },
     encounters: {
       title: 'Ca khám & Đơn thuốc',
-      sub: 'Tra cứu 12.000 ca khám lâm sàng, 9.120 đơn thuốc, kê đơn trực tiếp và kiểm tra lịch sử audit.',
+      sub: 'Tra cứu ca khám lâm sàng, đơn thuốc, kê đơn trực tiếp và kiểm tra lịch sử audit.',
     },
     patients: {
       title: 'Hồ sơ Bệnh nhân & Thẻ BHYT',
-      sub: 'Quản lý 2.000 hồ sơ bệnh nhân, mức hưởng BHYT và số lượt khám theo thời gian thực.',
+      sub: 'Quản lý danh sách bệnh nhân, mức hưởng BHYT và số lượt khám theo thời gian thực.',
     },
     pharmacy: {
       title: 'Kho thuốc FEFO & Cảnh báo hạn dùng',
@@ -290,6 +291,24 @@
         maVaiTro: found.role,
         dbRoleName: found.dbRole,
       };
+    }
+    if (p === '/api/dashboard/tiep-nhan-options') {
+      return {
+        benhNhanList: DEMO_DATA.benhNhan,
+        bacSiList: [
+          { nhan_vien_id: 2, ma_nhan_vien: 'NV0002', ho_ten: 'Trần Thị Lan', khoa_phong_id: 2, ten_khoa: 'Khoa Nội tổng hợp' },
+          { nhan_vien_id: 3, ma_nhan_vien: 'NV0003', ho_ten: 'Lê Quang Huy', khoa_phong_id: 3, ten_khoa: 'Khoa Ngoại tổng hợp' },
+          { nhan_vien_id: 4, ma_nhan_vien: 'NV0004', ho_ten: 'Phạm Thu Hà', khoa_phong_id: 4, ten_khoa: 'Khoa Nhi' },
+        ],
+        khoaPhongList: [
+          { khoa_phong_id: 2, ma_khoa: 'KHOA_NOI', ten_khoa: 'Khoa Nội tổng hợp' },
+          { khoa_phong_id: 3, ma_khoa: 'KHOA_NGOAI', ten_khoa: 'Khoa Ngoại tổng hợp' },
+          { khoa_phong_id: 4, ma_khoa: 'KHOA_NHI', ten_khoa: 'Khoa Nhi' },
+        ],
+      };
+    }
+    if (p === '/api/ca-kham' && opts.method === 'POST') {
+      return { maCaKham: 'CK-DEMO-' + Math.floor(1000 + Math.random() * 9000) };
     }
     if (p === '/api/don-thuoc' && opts.method === 'POST') {
       return { maDonThuoc: 'DT-DEMO-' + Math.floor(1000 + Math.random() * 9000) };
@@ -849,7 +868,7 @@
       state.clinicalStatus = 'ALL';
       $$('#clinicalModeTabs button').forEach((b) => b.classList.toggle('active', b === btn));
       $('#clinicalStatusFilter').innerHTML = state.clinicalMode === 'ca-kham'
-        ? '<button type="button" class="active" data-val="ALL">Tất cả</button><button type="button" data-val="DANG_KHAM">Đang khám</button><button type="button" data-val="HOAN_THANH">Hoàn thành</button><button type="button" data-val="DA_HUY">Đã hủy</button>'
+        ? '<button type="button" class="active" data-val="ALL">Tất cả</button><button type="button" data-val="CHO_KHAM">Chờ khám</button><button type="button" data-val="DANG_KHAM">Đang khám</button><button type="button" data-val="HOAN_THANH">Hoàn thành</button><button type="button" data-val="DA_HUY">Đã hủy</button>'
         : '<button type="button" class="active" data-val="ALL">Tất cả</button><button type="button" data-val="CHO_XUAT">Chờ xuất</button><button type="button" data-val="DA_XUAT">Đã xuất</button><button type="button" data-val="DA_HUY">Đã hủy</button>';
       loadClinical();
     });
@@ -898,6 +917,97 @@
     $('#sidebarUserBtn').addEventListener('click', () => openModal('loginModal'));
     $('#topUserBtn').addEventListener('click', () => openModal('loginModal'));
     $('#openLoginFromRbac').addEventListener('click', () => openModal('loginModal'));
+    function renderTiepNhanBenhNhanSelect(filterText = '') {
+      const sel = $('#tnBenhNhanId');
+      const all = (state.tiepNhanOptions && state.tiepNhanOptions.benhNhanList) || [];
+      const q = filterText.trim().toLowerCase();
+      const list = q
+        ? all.filter((b) => `${b.ma_benh_nhan} ${b.ho_ten} ${b.so_dien_thoai || ''}`.toLowerCase().includes(q))
+        : all;
+      if (!list.length) {
+        sel.innerHTML = '<option value="">Không tìm thấy bệnh nhân phù hợp</option>';
+        return;
+      }
+      sel.innerHTML = list.map((b) =>
+        `<option value="${b.benh_nhan_id}">${esc(b.ma_benh_nhan)} — ${esc(b.ho_ten)}${b.so_dien_thoai ? ' (' + esc(b.so_dien_thoai) + ')' : ''}</option>`
+      ).join('');
+    }
+
+    async function openTiepNhanModal() {
+      if (!state.tiepNhanOptions) {
+        try {
+          state.tiepNhanOptions = await api('/api/dashboard/tiep-nhan-options');
+          const bsSel = $('#tnBacSiId');
+          const kpSel = $('#tnKhoaPhongId');
+          const bacSiList = state.tiepNhanOptions.bacSiList || [];
+          const khoaList = state.tiepNhanOptions.khoaPhongList || [];
+          bsSel.innerHTML = bacSiList.map((d) =>
+            `<option value="${d.nhan_vien_id}" data-khoa="${d.khoa_phong_id || ''}">${esc(d.ho_ten)}${d.ten_khoa ? ' — ' + esc(d.ten_khoa) : ''}</option>`
+          ).join('');
+          kpSel.innerHTML = khoaList.map((k) =>
+            `<option value="${k.khoa_phong_id}">${esc(k.ten_khoa)}</option>`
+          ).join('');
+          if (bacSiList.length && bacSiList[0].khoa_phong_id) {
+            kpSel.value = String(bacSiList[0].khoa_phong_id);
+          }
+        } catch (err) {
+          toast('Không tải được danh mục tiếp nhận: ' + err.message, 'err');
+        }
+      }
+      $('#tnPatientFilter').value = '';
+      renderTiepNhanBenhNhanSelect('');
+      openModal('tiepNhanModal');
+    }
+
+    $('#openTiepNhanBtn').addEventListener('click', openTiepNhanModal);
+    const inlineBtn = $('#openTiepNhanInlineBtn');
+    if (inlineBtn) inlineBtn.addEventListener('click', openTiepNhanModal);
+
+    $('#tnPatientFilter').addEventListener('input', (e) => {
+      renderTiepNhanBenhNhanSelect(e.target.value);
+    });
+
+    $('#tnBacSiId').addEventListener('change', (e) => {
+      const opt = e.target.selectedOptions[0];
+      if (opt && opt.dataset.khoa) {
+        $('#tnKhoaPhongId').value = opt.dataset.khoa;
+      }
+    });
+
+    $('#tiepNhanForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.auth || state.auth.maVaiTro !== 'HANH_CHINH') {
+        toast('Chỉ tài khoản Tiếp đón / Hành chính (tiepdon) mới được tiếp nhận ca khám.', 'err');
+        closeModal('tiepNhanModal');
+        $('#loginUsername').value = 'tiepdon';
+        $('#loginPassword').value = 'BenhVien@123';
+        openModal('loginModal');
+        return;
+      }
+      const benhNhanId = Number($('#tnBenhNhanId').value);
+      if (!benhNhanId) {
+        toast('Vui lòng chọn một bệnh nhân hợp lệ.', 'err');
+        return;
+      }
+      try {
+        const payload = {
+          benhNhanId,
+          bacSiId: Number($('#tnBacSiId').value),
+          khoaPhongId: Number($('#tnKhoaPhongId').value),
+          tienKham: Number($('#tnTienKham').value || 150000),
+          trieuChung: $('#tnTrieuChung').value.trim() || null,
+        };
+        const res = await api('/api/ca-kham', { method: 'POST', body: JSON.stringify(payload) });
+        closeModal('tiepNhanModal');
+        $('#tnTrieuChung').value = '';
+        toast(`Tiếp nhận ca khám thành công: ${res.maCaKham}`, 'ok');
+        loadOverview();
+        if (state.view === 'encounters') loadClinical();
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    });
+
     $('#openKeDonBtn').addEventListener('click', async () => {
       if (!state.thuocList.length) {
         try {
