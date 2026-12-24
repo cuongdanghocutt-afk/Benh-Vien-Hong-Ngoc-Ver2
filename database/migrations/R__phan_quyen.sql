@@ -89,8 +89,23 @@ BEGIN
 END
 $$;
 
--- Cap quyen doc de app dang nhap
-GRANT SELECT ON TABLE public.tai_khoan, public.vai_tro, public.nhan_vien TO hospital_app_user;
+-- Cap quyen doc de app dang nhap va doc dashboard tong quan (CHI SELECT, khong ghi; cac role nghiep vu NOINHERIT)
+DO $$
+DECLARE
+    tbl text;
+    app_read_tables text[] := ARRAY[
+        'tai_khoan', 'vai_tro', 'nhan_vien',
+        'benh_nhan', 'the_bhyt', 'ca_kham', 'khoa_phong',
+        'don_thuoc', 'chi_tiet_don_thuoc', 'thuoc', 'lo_thuoc', 'hoa_don'
+    ];
+BEGIN
+    FOREACH tbl IN ARRAY app_read_tables LOOP
+        IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+            EXECUTE format('GRANT SELECT ON TABLE public.%I TO hospital_app_user;', tbl);
+        END IF;
+    END LOOP;
+END
+$$;
 
 -- 4. Quyen nghiep vu cho role_receptionist
 DO $$
@@ -266,6 +281,9 @@ BEGIN
 
     IF to_regclass('public.v_thuoc_kha_dung') IS NOT NULL THEN
         GRANT SELECT ON public.v_thuoc_kha_dung TO role_doctor;
+    END IF;
+    IF to_regclass('public.v_doanh_thu_thang') IS NOT NULL THEN
+        GRANT SELECT ON public.v_doanh_thu_thang TO hospital_app_user;
     END IF;
 END
 $$;

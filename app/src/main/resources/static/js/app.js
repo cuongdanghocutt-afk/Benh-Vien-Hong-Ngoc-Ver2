@@ -817,7 +817,18 @@
 
   // ===== EVENT WIRING =====
   function bindEvents() {
-    $$('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
+    $$('.nav-btn').forEach((btn) => {
+      if (btn.dataset.view) btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+    const swaggerLink = $('#swaggerNavLink');
+    if (swaggerLink) {
+      swaggerLink.addEventListener('click', (e) => {
+        if (state.demoMode) {
+          e.preventDefault();
+          toast('Swagger UI chỉ khả dụng khi chạy backend Spring Boot local (http://localhost:8080/swagger-ui.html).', 'ok');
+        }
+      });
+    }
     $$('[data-jump]').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.jump)));
 
     $('#mobileMenuBtn').addEventListener('click', () => {

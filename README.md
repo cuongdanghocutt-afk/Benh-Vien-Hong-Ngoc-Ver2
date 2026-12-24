@@ -34,12 +34,14 @@ Hệ thống quản lý bệnh viện với 5 tác nhân: Nhân viên hành chí
 ## Chạy dự án trên máy sạch (≤ 5 lệnh)
 
 ```bash
-git clone https://github.com/nguyenvananh09112006-hue/hospital-db-dt01.git
-cd hospital-db-dt01
+git clone https://github.com/cuongdanghocutt-afk/Benh-Vien-Hong-Ngoc-Ver2.git
+cd Benh-Vien-Hong-Ngoc-Ver2
 cp .env.example .env
 docker compose up -d --build
 docker compose ps
 ```
+
+> Xem nhanh giao diện demo tĩnh trên GitHub Pages: https://cuongdanghocutt-afk.github.io/Benh-Vien-Hong-Ngoc-Ver2/
 
 *(Trên Windows PowerShell, thay `cp .env.example .env` bằng `Copy-Item .env.example .env`.)*
 
